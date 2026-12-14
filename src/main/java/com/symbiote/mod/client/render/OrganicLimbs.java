@@ -30,6 +30,7 @@ final class OrganicLimbs {
     private final Matrix4f pose;
     private final Matrix3f normal;
     private final int light;
+    private boolean strand;
     private final Player owner;
     private final boolean first;
     private final float partial;
@@ -41,8 +42,8 @@ final class OrganicLimbs {
     }
     private void vertex(int i,float x,float y){
         Vector3f p=ring[i],n=normals[i];
-        out.vertex(pose,p.x,p.y,p.z).color(225,230,242,255).uv(x,y)
-            .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(normal,n.x,n.y,n.z).endVertex();
+        out.vertex(pose,p.x,p.y,p.z).color(strand?255:225,strand?255:230,strand?255:242,255).uv(x,y)
+            .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(strand ? light | 0xF0 : light).normal(normal,n.x,n.y,n.z).endVertex();
     }
     private void surface(Vector3f[] line,float[] widths,int steps,int sides,float clock){
         u.set(1,0,0);
@@ -139,15 +140,18 @@ final class OrganicLimbs {
             for(int pass=0;pass<3;pass++)for(int i=1;i<N;i++)
                 path[i].mul(.6f).fma(.2f,path[i-1]).fma(.2f,path[i+1]);
             if(front>0)surface(path,radius,N,SIDES,clock);
-            float split=1-pulse(.181f,.27f,.838f,.91f,q);
-            if(split>.001f)filaments(q,split,clock,multi?32:56);
+            float split=1-.64f*pulse(.23f,.38f,.76f,.925f,q);
+            filaments(q,split,clock,multi?32:56);
             if(punch)fist(end,(heavy?1:action==SymbioteAction.COMBO_3?.51f:.414f)*pulse(.222f,.37f,.58f,.81f,q));
-            if(wrap>0)embrace(end,e.getBbWidth(),wrap);
+            if(wrap>0)embrace(end,e,wrap);
         }
     }
 
     private void filaments(float q,float split,float clock,int count){
+        strand=true;
         for(int j=0;j<count;j++){
+            float density = (j&1)==0 ? 1 : ease(.36f,.65f,split);
+            if(density<.001f)continue;
             float seed=.5f+.5f*sin(j*45.711f);
             float growth=pulse(.017f+.044f*seed,.179f+.05f*seed,.866f+.018f*seed,.972f+.025f*seed,q);
             if(growth<.005f)continue;
@@ -162,22 +166,28 @@ final class OrganicLimbs {
                 if(Math.abs(u.dot(tangent))>.995f)u.set(0,Math.abs(tangent.y)<.9f?1:0,Math.abs(tangent.y)<.9f?0:1);
                 tangent.cross(u,v).normalize();v.cross(tangent,u).normalize();
                 float a=base+.104f*sin(.4f*w+base*3)+.048f*sin(.75f*w+base*7-clock*.24f);
-                float r=Math.max(.153f+.017f*sin(.7f*w+j),Mth.lerp(w-k,radius[k],radius[k+1])-.006f);
-                r*=ease(0,2.6f,w)*(.81f+.19f*split);
+                float r=Math.max(.185f+.013f*sin(.7f*w+j),Mth.lerp(w-k,radius[k],radius[k+1])+.008f);
+                r*=ease(0,2.6f,w)*(.984f+.016f*split);
                 fiber[i].set(path[k]).lerp(path[k+1],w-k).fma(r*cos(a),u).fma(r*sin(a),v);
-                thin[i]=(.01f+.008f*seed)*split*ease(0,.12f,f)*(1-ease(.73f,1,f));
+                thin[i]=(.016f+.009f*seed)*split*density*ease(0,.12f,f)*(1-ease(.73f,1,f));
             }
-            surface(fiber,thin,13,4,clock);
+            surface(fiber,thin,13,5,clock);
         }
+        strand=false;
     }
 
-    private void embrace(Vector3f tip,float width,float wrap){
-        float scale=Math.max(.24f,width*.85f);
+    private void embrace(Vector3f tip,Entity e,float wrap){
+        Vec3 middle=e.getPosition(partial).add(0,e.getBbHeight()*.57,0);
+        Vec3 toward=aim(owner,partial).subtract(middle).multiply(1,0,1).normalize();
+        Vec3 right=toward.cross(new Vec3(0,1,0));
+        float scale=Math.max(.17f,e.getBbWidth()*.62f);
+        float height=Math.min(1,e.getBbHeight()*.68f);
         for(int s=-1;s<=1;s+=2)for(int j=-1;j<=1;j++){
             for(int i=0;i<=20;i++){
                 float f=i/20f,a=f*wrap*(3.27f+.24f*j+.12f*s);
-                fiber[i].set(tip).add(s*scale*sin(a),ease(0,.95f,a)*(j*.133f+.079f*sin(a*1.8f+s+j)),
-                    -width*.46f*(1-cos(a)));
+                Vec3 point=middle.add(toward.scale(scale*cos(a))).add(right.scale(s*scale*sin(a)))
+                    .add(0,height*(j*.133f+.079f*sin(a*1.8f+s+j)),0);
+                fiber[i].set(tip).lerp(local(point),ease(0,.44f,a));
                 thin[i]=(.104f-.028f*Math.abs(j))*(1-f*f*f)*(float)Math.sqrt(wrap);
             }
             surface(fiber,thin,20,7,wrap);

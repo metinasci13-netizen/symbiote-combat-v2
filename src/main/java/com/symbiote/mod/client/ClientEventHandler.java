@@ -59,6 +59,17 @@ public class ClientEventHandler {
     }
 
     @SubscribeEvent
+    public static void onGripScroll(InputEvent.MouseScrollingEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.screen != null || event.getScrollDelta() == 0) return;
+        var state = ClientSymbioteState.getOrCreate(mc.player.getUUID());
+        if (state.action != SymbioteAction.GRAB || state.contacts == 0) return;
+        event.setCanceled(true);
+        ModNetworking.sendToServer(new AbilityActionPacket(event.getScrollDelta() > 0
+            ? SymbioteAction.PULL_CLOSER : SymbioteAction.PUSH_AWAY));
+    }
+
+    @SubscribeEvent
     public static void onAttackInput(InputEvent.InteractionKeyMappingTriggered event) {
         if (!event.isAttack()) return;
         Minecraft mc = Minecraft.getInstance();

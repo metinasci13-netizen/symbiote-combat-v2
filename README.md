@@ -1,6 +1,6 @@
 # Symbiote Combat • Forge 1.20.1
 
-[1.2.0 JAR dosyasını indir](https://github.com/metinasci13-netizen/symbiote-combat-v2/releases/download/v1.2.0/symbiotemod-1.2.0.jar)
+[1.2.1 JAR dosyasını indir](https://github.com/metinasci13-netizen/symbiote-combat-v2/releases/download/v1.2.1/symbiotemod-1.2.1.jar)
 
 Java 17, Forge 47.2.20 ve GeckoLib Forge 4.4.9 ile derlenir. Mod JAR dosyasını ve GeckoLib'i Minecraft 1.20.1 profilinin `mods` klasörüne yerleştirin. Eski Symbiote JAR dosyasını aynı klasörde bırakmayın. Çok oyunculu kullanımda istemci ve sunucuda aynı sürüm gerekir.
 
@@ -10,10 +10,14 @@ Java 17, Forge 47.2.20 ve GeckoLib Forge 4.4.9 ile derlenir. Mod JAR dosyasını
 | Sol tık | Üçlü kombo |
 | R | Dev yumruk |
 | C | Delici saldırı |
-| V | Nişan alınan tek hedefi yakala |
+| V | Nişan aldığın canlıyı tut, tekrar basarak bırak |
 | B | Yere vur |
 | Z | Görüş alanındaki en fazla üç hedefi yakala |
 | X | Alan saldırısı |
+
+## Serbest tutma
+
+V ile bir canlıya nişan alıp yakalayın. Temastan sonra hedef, siz hareket ederken bakışınızı izler. Fare tekerleği mesafeyi değiştirir. V hedefi serbest bırakır. Sol tık ileri fırlatır, R daha güçlü fırlatır, B aşağı savurur. Hedef oyuncu eğilerek kurtulabilir. Sunucunun PvP ve takım korumaları geçerlidir.
 
 ## Test
 

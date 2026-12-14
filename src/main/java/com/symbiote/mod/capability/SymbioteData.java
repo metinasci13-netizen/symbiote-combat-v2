@@ -13,6 +13,9 @@ public class SymbioteData {
     private int comboWindowTicks = 0;
     public int contacts;
     public final net.minecraft.world.phys.Vec3[] liftOrigins = new net.minecraft.world.phys.Vec3[3];
+    public double holdDistance = 1.85;
+    public net.minecraft.world.phys.Vec3 holdStep = net.minecraft.world.phys.Vec3.ZERO;
+    public SymbioteAction buffered = SymbioteAction.NONE;
     private int grabbedEntityId = -1;
     private final List<Integer> yankEntityIds = new ArrayList<>(4);
     private boolean slamPending = false;
@@ -32,6 +35,9 @@ public class SymbioteData {
 
     public void setCurrentAction(SymbioteAction action, int ticks) {
         clearYankEntityIds();
+        buffered = SymbioteAction.NONE;
+        holdDistance = 1.85;
+        holdStep = net.minecraft.world.phys.Vec3.ZERO;
         grabbedEntityId=-1;
         this.currentAction = action;
         this.actionTicksRemaining = ticks;
@@ -41,7 +47,14 @@ public class SymbioteData {
         return actionTicksRemaining;
     }
 
+    public void releaseGrip() {
+        contacts = 0;
+        grabbedEntityId = -1;
+        actionTicksRemaining = 10;
+    }
+
     public void decrementActionTick() {
+        if (com.symbiote.mod.CombatMotion.holding(currentAction, actionTicksRemaining, contacts)) return;
         if (actionTicksRemaining > 0) {
             actionTicksRemaining--;
             if (actionTicksRemaining == 0) {

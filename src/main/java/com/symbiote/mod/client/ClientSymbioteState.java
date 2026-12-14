@@ -46,11 +46,13 @@ public class ClientSymbioteState {
 
     public static void tickAll() {
         for (PlayerVisualState s : STATES.values()) {
+            if (com.symbiote.mod.CombatMotion.holding(s.action,s.actionTicksRemaining,s.contacts)) continue;
             if (s.actionTicksRemaining > 0) {
                 s.actionTicksRemaining--;
                 if (s.actionTicksRemaining == 0) {
                     s.action = SymbioteAction.NONE;
                     s.grabbedEntityId = -1;
+                    s.contacts = 0;
                 }
             }
         }

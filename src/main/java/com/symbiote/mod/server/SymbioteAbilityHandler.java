@@ -85,7 +85,17 @@ public class SymbioteAbilityHandler {
                 return;
             }
 
-            if (data.getActionTicksRemaining() > 5) return;
+            if (data.getCurrentAction() == SymbioteAction.GRAB && data.contacts != 0) {
+                if (CombatController.control(player,data,requested)) syncToTracking(player);
+                return;
+            }
+            if (requested == SymbioteAction.PULL_CLOSER || requested == SymbioteAction.PUSH_AWAY) return;
+            if (data.getActionTicksRemaining() > 5) {
+                // Store one input during recovery instead of restarting the current strike.
+                if (com.symbiote.mod.CombatMotion.punching(data.getCurrentAction())
+                    && data.getActionTicksRemaining() <= 10) data.buffered = requested;
+                return;
+            }
             switch (requested) {
                 case COMBO_1, COMBO_2, COMBO_3 -> handleComboPunch(player, data);
                 case PUNCH_HEAVY -> handleHeavyPunch(player, data);
@@ -200,6 +210,12 @@ public class SymbioteAbilityHandler {
                 }
             }
 
+            if (data.getActionTicksRemaining() <= 5 && data.buffered != SymbioteAction.NONE) {
+                SymbioteAction pending = data.buffered;
+                data.buffered = SymbioteAction.NONE;
+                triggerAbility(player,pending);
+                return;
+            }
             if (stateChanged) {
                 syncToTracking(player);
             }

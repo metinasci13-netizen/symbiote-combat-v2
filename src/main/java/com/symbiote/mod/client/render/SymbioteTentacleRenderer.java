@@ -58,7 +58,7 @@ public class SymbioteTentacleRenderer {
     }
 
     // =========================================================================
-    // 3RD-PERSON WORLD / ENTITY MODEL RENDERING (Model faces -Z, right is -X)
+    // 3RD-PERSON WORLD / ENTITY MODEL RENDERING (Model faces -Z, baked right arm lies at +X)
     // =========================================================================
 
     public static void render(
@@ -75,7 +75,7 @@ public class SymbioteTentacleRenderer {
             return;
         }
 
-        VertexConsumer consumer = bufferSource.getBuffer(RenderType.entitySolid(TENTACLE_TEX));
+        VertexConsumer consumer = bufferSource.getBuffer(RenderType.entityCutoutNoCull(TENTACLE_TEX));
         Matrix4f poseMat = poseStack.last().pose();
         Matrix3f normalMat = poseStack.last().normal();
 
@@ -190,6 +190,7 @@ public class SymbioteTentacleRenderer {
         float tNorm = (action != SymbioteAction.NONE && action.durationTicks > 0)
             ? Mth.clamp(((action.durationTicks - state.actionTicksRemaining) + partialTick) / (float) action.durationTicks, 0.0F, 1.0F)
             : 0.0F;
+        if(com.symbiote.mod.CombatMotion.holding(action,state.actionTicksRemaining,state.contacts)) tNorm=25/38f;
         float time = (player.tickCount + partialTick) * 0.05F;
         float mainSign = (player.getMainArm() == HumanoidArm.RIGHT) ? 1.0F : -1.0F;
 
@@ -347,7 +348,7 @@ public class SymbioteTentacleRenderer {
         }
 
         // Now render 1st-person procedural tentacles in camera space (-Z forward)
-        VertexConsumer consumer = bufferSource.getBuffer(RenderType.entitySolid(TENTACLE_TEX));
+        VertexConsumer consumer = bufferSource.getBuffer(RenderType.entityCutoutNoCull(TENTACLE_TEX));
         Matrix4f poseMat = poseStack.last().pose();
         Matrix3f normalMat = poseStack.last().normal();
         Vector3f fpAimMain = new Vector3f(-0.20F * mainSign, 0.08F, -1.0F).normalize();
@@ -581,13 +582,14 @@ public class SymbioteTentacleRenderer {
         float my,
         float mz
     ) {
+        // GeckoLib 4 negates the Bedrock X coordinate when baking cubes and pivots.
         Matrix4f mat = boneMatrices.get(boneName);
         if (mat != null) {
-            Vector3f v = new Vector3f(mx, my, mz);
+            Vector3f v = new Vector3f(-mx, my, mz);
             mat.transformPosition(v);
             return v;
         }
-        return new Vector3f(fx, fy, fz);
+        return new Vector3f(-fx, fy, fz);
     }
 
     private static void emitBezierTentacle(

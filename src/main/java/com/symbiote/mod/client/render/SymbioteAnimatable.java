@@ -31,6 +31,7 @@ public class SymbioteAnimatable implements GeoAnimatable {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     private boolean symbioteActive = false;
+    private boolean gripPaused;
     private boolean moving = false;
     private SymbioteAction action = SymbioteAction.NONE;
     private int actionTicksRemaining = 0;
@@ -40,6 +41,7 @@ public class SymbioteAnimatable implements GeoAnimatable {
     private float actionVersion = 0;
 
     public void syncFromState(Player player, ClientSymbioteState.PlayerVisualState state) {
+        gripPaused = com.symbiote.mod.CombatMotion.holding(state.action,state.actionTicksRemaining,state.contacts);
         this.symbioteActive = state.symbioteActive;
         if (this.action != state.action || state.actionTicksRemaining == state.action.durationTicks) {
             this.actionVersion++;
@@ -50,6 +52,7 @@ public class SymbioteAnimatable implements GeoAnimatable {
 
     Player owner;
     public void updateFrameData(Player player, ClientSymbioteState.PlayerVisualState state, float partialTick) {
+        gripPaused = com.symbiote.mod.CombatMotion.holding(state.action,state.actionTicksRemaining,state.contacts);
         this.symbioteActive = state.symbioteActive;
         this.action = state.action;
         this.actionTicksRemaining = state.actionTicksRemaining;
@@ -75,7 +78,7 @@ public class SymbioteAnimatable implements GeoAnimatable {
         if (action == SymbioteAction.NONE || action.durationTicks <= 0) {
             return 0.0F;
         }
-        float elapsed = (action.durationTicks - actionTicksRemaining) + partialTick;
+        float elapsed = (action.durationTicks - actionTicksRemaining) + (gripPaused ? 0 : partialTick);
         return Mth.clamp(elapsed / (float) action.durationTicks, 0.0F, 1.0F);
     }
 
@@ -118,7 +121,18 @@ public class SymbioteAnimatable implements GeoAnimatable {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main_controller", 2, this::predicate));
+        controllers.add(new AnimationController<SymbioteAnimatable>(this, "main_controller", 2, this::predicate) {
+            @Override
+            protected double adjustTick(double tick) {
+                double elapsed = super.adjustTick(tick);
+                // Zero speed would rewind to the first frame in GeckoLib 4.4.9.
+                if (gripPaused && elapsed >= 25.0) {
+                    tickOffset = tick - 25.0;
+                    return 25.0;
+                }
+                return elapsed;
+            }
+        });
     }
 
     @Override

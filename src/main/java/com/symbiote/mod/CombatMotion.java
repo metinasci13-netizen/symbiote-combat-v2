@@ -8,7 +8,18 @@ import net.minecraft.world.phys.Vec3;
 
 public final class CombatMotion {
     private CombatMotion() {}
-    public static final double RANGE = 3.6;
+    public static final double RANGE = 4.5;
+    public static final int HOLD_TICKS = 13;
+    public static boolean holding(SymbioteAction action, int ticks, int contacts) {
+        return action == SymbioteAction.GRAB && ticks == HOLD_TICKS && (contacts & 1) != 0;
+    }
+    public static double gripDistance(double current, boolean closer) {
+        return Mth.clamp(current + (closer ? -.25 : .25), 1.05, 3.85);
+    }
+    public static Vec3 follow(Vec3 current, Vec3 target, Vec3 previousStep) {
+        Vec3 step = previousStep.scale(.32).add(target.subtract(current).scale(.36));
+        return current.add(step.lengthSqr() > .49 ? step.normalize().scale(.7) : step);
+    }
     public static float ease(float start, float end, float t) {
         float u = Mth.clamp((t-start)/(end-start), 0f, 1f);
         return u*u*(3-2*u);

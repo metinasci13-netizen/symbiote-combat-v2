@@ -11,7 +11,8 @@ public enum SymbioteAction {
     GRAB(38),
     SLAM(30),
     YANK(41),
-    TEMPEST(29);
+    TEMPEST(29),
+    PULL_CLOSER(0), PUSH_AWAY(0);
 
     public final int durationTicks;
 
