@@ -1,0 +1,14 @@
+{
+  "key.categories.symbiotemod": "Symbiote Mod",
+  "key.symbiotemod.surge": "Symbiote Surge (Dönüşüm)",
+  "key.symbiotemod.punch_heavy": "Symbiote Punch (Dev Dokunaç Yumruk)",
+  "key.symbiotemod.strike": "Symbiote Strike (Delici Dokunaç)",
+  "key.symbiotemod.grab": "Symbiote Grab (Yakalama)",
+  "key.symbiotemod.slam": "Symbiote Slam (Alan Darbesi)",
+  "key.symbiotemod.yank": "Symbiote Yank (Havaya Çek ve Çarp)",
+  "key.symbiotemod.tempest": "Symbiote Tempest (Örgülü Patlama)",
+  "symbiotemod.message.surge_on": "Symbiote Surge Aktif!",
+  "symbiotemod.message.surge_off": "Normal Forma Dönüldü",
+  "symbiotemod.message.need_surge": "Önce [G] tuşuna basarak Symbiote Surge'ü aç!",
+  "symbiotemod.message.loaded": "Symbiote Mod v1.1.0 aktif — Dönüşüm: [G], Yetenekler: [R / C / V / B / Z / X]"
+}

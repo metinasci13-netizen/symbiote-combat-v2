@@ -1,0 +1,136 @@
+package com.symbiote.mod.server;
+
+import com.symbiote.mod.capability.SymbioteAction;
+import com.symbiote.mod.capability.SymbioteData;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import static com.symbiote.mod.CombatMotion.*;
+
+final class CombatController {
+    private CombatController() {}
+
+    private static boolean valid(ServerPlayer p, LivingEntity e) {
+        return e != p && e.isAlive() && e.isAttackable() && !e.isSpectator() && !p.isAlliedTo(e)
+            && (!(e instanceof ServerPlayer other) || (!other.isCreative() && p.canHarmPlayer(other)))
+            && p.hasLineOfSight(e);
+    }
+
+    private static boolean aimed(ServerPlayer p, LivingEntity e, boolean multi) {
+        Vec3 eye=p.getEyePosition(), dir=p.getLookAngle();
+        Vec3 center=e.getBoundingBox().getCenter();
+        return aim(p,1).distanceTo(center)<=RANGE && (multi
+            ? center.subtract(eye).normalize().dot(dir)>.68
+            : e.getBoundingBox().inflate(.09).clip(eye,eye.add(dir.scale(RANGE))).isPresent());
+    }
+
+    static void launch(ServerPlayer p, SymbioteData data, boolean multi) {
+        var a=multi?SymbioteAction.YANK:SymbioteAction.GRAB;
+        data.setCurrentAction(a,a.durationTicks);
+        Vec3 side=p.getLookAngle().cross(new Vec3(0,1,0)).normalize();
+        List<LivingEntity> targets=new ArrayList<>(p.serverLevel().getEntitiesOfClass(
+            LivingEntity.class,p.getBoundingBox().inflate(RANGE),e->aimed(p,e,multi)&&valid(p,e)));
+        targets.sort(Comparator.comparingDouble(e->e.distanceToSqr(p)));
+        targets=targets.subList(0,Math.min(multi?3:1,targets.size()));
+        targets.sort(Comparator.comparingDouble((LivingEntity e)->e.position().subtract(p.position()).dot(side)).reversed());
+        if(targets.size()==3) java.util.Collections.swap(targets,1,2);
+        for(var e:targets)data.getYankEntityIds().add(e.getId());
+        p.serverLevel().playSound(null,p.blockPosition(),multi?SoundEvents.WARDEN_ROAR:SoundEvents.FISHING_BOBBER_THROW,SoundSource.PLAYERS,1,.75f);
+    }
+
+    private static boolean clear(ServerPlayer p, Vec3 a, Vec3 b) {
+        return p.level().clip(new ClipContext(a,b,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p))
+            .getType()==HitResult.Type.MISS;
+    }
+
+    private static boolean touches(ServerPlayer p, LivingEntity e, int slot, float q) {
+        Vec3 origin=aim(p,1), side=p.getLookAngle().cross(new Vec3(0,1,0)).normalize();
+        Vec3 start=origin.add(side.scale(slot==0?.36:slot==1?-.36:0)).add(0,slot==2?.95:0,0);
+        Vec3 end=contact(e,origin,1);
+        Vec3 last=start;
+        double length=0;
+        if(!clear(p,origin,start))return false;
+        for(int k=1;k<=10;k++){
+            Vec3 point=curve(start,end,side,slot,reach(q)*k/10.0);
+            length+=last.distanceTo(point);
+            if(length>RANGE+.26 || !clear(p,last,point))return false;
+            last=point;
+        }
+        return e.getBoundingBox().inflate(.035).contains(last);
+    }
+
+    static boolean tick(ServerPlayer p, SymbioteData d) {
+        var a=d.getCurrentAction();
+        int elapsed=a.durationTicks-d.getActionTicksRemaining()+1;
+        if(punching(a) && elapsed==Math.round(.49f*a.durationTicks))impact(p,a);
+        boolean multi=a==SymbioteAction.YANK;
+        if(!multi && a!=SymbioteAction.GRAB)return false;
+        boolean changed=false;
+        var ids=d.getYankEntityIds();
+        for(int i=0;i<ids.size();i++){
+            int id=ids.get(i),bit=1<<i;
+            if(id<0)continue;
+            float q=phase((float)elapsed/a.durationTicks,i,multi);
+            boolean held=(d.contacts&bit)!=0;
+            if(!(p.level().getEntity(id) instanceof LivingEntity e) || !valid(p,e)
+                || (!held && !aimed(p,e,multi)) || p.distanceToSqr(e)>20.25){
+                ids.set(i,-1); d.contacts&=~bit; changed=true; continue;
+            }
+            if(q<.42f)continue;
+            if(q>=.747f){
+                if(held){
+                    e.hurt(p.damageSources().playerAttack(p),multi?16:10);
+                    e.setDeltaMovement(0,multi?-1.65:-1.1,0);
+                    e.hurtMarked=true;
+                    d.contacts&=~bit;changed=true;
+                }
+                continue;
+            }
+            if(!touches(p,e,i,q)){
+                ids.set(i,-1); d.contacts&=~bit;changed=true;continue;
+            }
+            if(!held){
+                d.contacts|=bit;d.liftOrigins[i]=e.position();changed=true;
+                if(!multi)d.setGrabbedEntityId(id);
+            }
+            Vec3 pos=d.liftOrigins[i].add(0,(i==2?1.55:1.09)*ease(.533f,.665f,q),0);
+            Vec3 delta=pos.subtract(e.position());
+            if(delta.lengthSqr()>.64 || !p.level().noCollision(e,e.getBoundingBox().move(delta))
+                || !clear(p,e.getBoundingBox().getCenter(),e.getBoundingBox().getCenter().add(delta))){
+                ids.set(i,-1);d.contacts&=~bit;changed=true;continue;
+            }
+            e.teleportTo(pos.x,pos.y,pos.z);
+            e.setDeltaMovement(Vec3.ZERO);e.hurtMarked=true;e.fallDistance=0;
+        }
+        if(d.contacts==0)d.setGrabbedEntityId(-1);
+        return changed;
+    }
+
+    private static void impact(ServerPlayer p, SymbioteAction action){
+        boolean heavy=action==SymbioteAction.PUNCH_HEAVY,finish=action==SymbioteAction.COMBO_3;
+        Vec3 start=aim(p,1),dir=p.getLookAngle(),end=start.add(dir.scale(punchDistance(action)));
+        double radius=heavy?.53:.27;
+        var box=new AABB(start,end).inflate(radius);
+        for(var e:p.serverLevel().getEntitiesOfClass(LivingEntity.class,box,e->valid(p,e))){
+            var hit=e.getBoundingBox().inflate(radius).clip(start,end);
+            if(hit.isEmpty()&&!e.getBoundingBox().inflate(radius).contains(start))continue;
+            if(!clear(p,start,hit.orElse(start)))continue;
+            if(e.hurt(p.damageSources().playerAttack(p),heavy?16:finish?11:action==SymbioteAction.COMBO_2?7.5f:6)){
+                double speed=heavy?2:finish?1.35:.45;
+                e.push(dir.x*speed,finish?.72:heavy?.48:.18,dir.z*speed);e.hurtMarked=true;
+                p.serverLevel().sendParticles(ParticleTypes.SQUID_INK,e.getX(),e.getY()+1,e.getZ(),12,.25,.3,.25,.08);
+            }
+        }
+        p.serverLevel().playSound(null,p.blockPosition(),heavy?SoundEvents.GENERIC_EXPLODE:SoundEvents.PLAYER_ATTACK_STRONG,SoundSource.PLAYERS,.85f,heavy?.72f:1f);
+    }
+}

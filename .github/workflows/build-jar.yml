@@ -1,0 +1,55 @@
+name: Build Symbiote Mod JAR
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Build Mod JAR
+        run: gradle build --no-daemon --stacktrace
+
+      - name: Upload Compiled Mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbiotemod-1.20.1-forge-jar
+          path: build/libs/*.jar
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: symbiotemod-1.20.1-forge-jar
+      - name: Publish versioned Forge JAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          jar=$(find . -name 'symbiotemod-*.jar' -print -quit)
+          test -s "$jar"
+          version=$(basename "$jar" .jar)
+          tag="v${version#symbiotemod-}"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" "$jar" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Symbiote $tag • Forge 1.20.1" --notes "Minecraft 1.20.1 • Forge 47.2.20 • GeckoLib 4.4.9 • Java 17. İstemci ve sunucuda aynı sürümü kullanın. Oyun içi test bekliyor."
+          fi

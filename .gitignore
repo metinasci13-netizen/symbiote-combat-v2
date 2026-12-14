@@ -1,0 +1,7 @@
+.gradle/
+.gradle-portable/
+build/
+run/
+cikti/
+.idea/
+*.iml

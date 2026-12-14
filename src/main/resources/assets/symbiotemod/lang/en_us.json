@@ -1,0 +1,14 @@
+{
+  "key.categories.symbiotemod": "Symbiote Mod",
+  "key.symbiotemod.surge": "Symbiote Surge (Transform)",
+  "key.symbiotemod.punch_heavy": "Symbiote Punch (Tendril Cannon)",
+  "key.symbiotemod.strike": "Symbiote Strike (Multi-Tentacle)",
+  "key.symbiotemod.grab": "Symbiote Grab (Hoist & Fling)",
+  "key.symbiotemod.slam": "Symbiote Slam (Ground Impact)",
+  "key.symbiotemod.yank": "Symbiote Yank (Aerial Hoist Slam)",
+  "key.symbiotemod.tempest": "Symbiote Tempest (Braided Burst)",
+  "symbiotemod.message.surge_on": "Symbiote Surge Activated",
+  "symbiotemod.message.surge_off": "Symbiote Retracted",
+  "symbiotemod.message.need_surge": "Press [G] first to activate Symbiote Surge!",
+  "symbiotemod.message.loaded": "Symbiote Mod v1.1.0 ready — Press [G] to transform, [R/C/V/B/Z/X] for skills"
+}

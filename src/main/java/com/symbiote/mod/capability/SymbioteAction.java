@@ -1,0 +1,26 @@
+package com.symbiote.mod.capability;
+
+public enum SymbioteAction {
+    NONE(0),
+    SURGE(22),
+    COMBO_1(15),
+    COMBO_2(16),
+    COMBO_3(21),
+    PUNCH_HEAVY(25),
+    STRIKE(22),
+    GRAB(38),
+    SLAM(30),
+    YANK(41),
+    TEMPEST(29);
+
+    public final int durationTicks;
+
+    SymbioteAction(int durationTicks) {
+        this.durationTicks = durationTicks;
+    }
+
+    public static SymbioteAction byId(int id) {
+        SymbioteAction[] vals = values();
+        return (id >= 0 && id < vals.length) ? vals[id] : NONE;
+    }
+}
