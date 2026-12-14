@@ -12,12 +12,13 @@ public class SymbioteData {
     private int comboStep = 0;
     private int comboWindowTicks = 0;
     public int contacts;
-    public final net.minecraft.world.phys.Vec3[] liftOrigins = new net.minecraft.world.phys.Vec3[3];
+    public final net.minecraft.world.phys.Vec3[] liftOrigins = new net.minecraft.world.phys.Vec3[com.symbiote.mod.CombatMotion.MAX_TARGETS];
     public double holdDistance = 1.85;
     public net.minecraft.world.phys.Vec3 holdStep = net.minecraft.world.phys.Vec3.ZERO;
     public SymbioteAction buffered = SymbioteAction.NONE;
     private int grabbedEntityId = -1;
-    private final List<Integer> yankEntityIds = new ArrayList<>(4);
+    private final List<Integer> yankEntityIds = new ArrayList<>(com.symbiote.mod.CombatMotion.MAX_TARGETS);
+    public int ticksAirborne;
     private boolean slamPending = false;
     private boolean slamLeftGround = false;
 
@@ -39,6 +40,7 @@ public class SymbioteData {
         holdDistance = 1.85;
         holdStep = net.minecraft.world.phys.Vec3.ZERO;
         grabbedEntityId=-1;
+        if (action != SymbioteAction.SLAM) setSlamPending(false);
         this.currentAction = action;
         this.actionTicksRemaining = ticks;
     }
@@ -111,6 +113,7 @@ public class SymbioteData {
 
     public void setSlamPending(boolean slamPending) {
         this.slamPending = slamPending;
+        ticksAirborne=0;
         if (!slamPending) {
             this.slamLeftGround = false;
         }

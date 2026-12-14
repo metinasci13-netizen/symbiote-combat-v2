@@ -96,30 +96,30 @@ final class OrganicLimbs {
                 Vector3f ls,Vector3f le,Vector3f lh,Vector3f back){
         var state=ClientSymbioteState.getOrCreate(owner.getUUID());
         boolean multi=action==SymbioteAction.YANK,punch=punching(action),heavy=action==SymbioteAction.PUNCH_HEAVY;
-        int count=multi?Math.max(2,state.targets.length):1;
+        int count=multi?state.targets.length:1;
         Vec3 center=aim(owner,partial),dir=owner.getViewVector(partial),side=dir.cross(new Vec3(0,1,0)).normalize();
         for(int k=0;k<count;k++){
             float q=phase(t,k,multi);
             if(q<.017f||q>.997f)continue;
-            boolean left=k==1||action==SymbioteAction.COMBO_2;
+            boolean left=multi ? (k*2>=count) ^ (first && owner.getMainArm()==net.minecraft.world.entity.HumanoidArm.LEFT) : action==SymbioteAction.COMBO_2;
             Vector3f shoulder=left?ls:rs,elbow=left?le:re,hand=left?lh:rh;
-            if(k==2){
-                shoulder=back;elbow=new Vector3f(back).add(0,.52f,.39f);hand=new Vector3f(back).add(0,1.04f,-.1f);
-            }
+            if(multi && state.targets[k]<0)continue;
             Entity e=k<state.targets.length&&state.targets[k]>=0?owner.level().getEntity(state.targets[k]):null;
+            if(multi && e==null)continue;
             boolean held=(state.contacts&(1<<k))!=0 && e!=null;
-            float wrap=held?pulse(.42f,.527f,.681f,.747f,q):0;
+            float wrap=held?(multi?pulse(.268f,.333f,.77f,.818f,q):pulse(.42f,.527f,.681f,.747f,q)):0;
             double distance=punch?punchDistance(action):multi?2.65:RANGE;
             Vec3 target=center.add(dir.scale(distance)).add(side.scale(multi?(k==0?1:k==1?-1:0):0));
             if(e!=null)target=contact(e,center,partial);
-            float extend=punch?pulse(.313f,.49f,.52f,.827f,q):reach(q);
+            float extend=punch?pulse(.313f,.49f,.52f,.827f,q):multi?yankReach(q):reach(q);
             float arc=sin(extend*Mth.PI);
             Vector3f tip=local(target).add((left?1:-1)*arc*(left&&punch?.63f:.19f),
                 arc*(action==SymbioteAction.COMBO_3?-.52f:.16f),0);
             Vector3f root=new Vector3f(shoulder).lerp(elbow,-.78f);
+            if(multi && !first && k%3!=0)root.lerp(new Vector3f(0,back.y,back.z),.52f);
             Vector3f cap=new Vector3f(hand).lerp(elbow,-.35f);
             Vector3f end=cap.lerp(tip,extend);
-            float front=pulse(.063f,.255f,.851f,.985f,q);
+            float front=multi?pulse(.025f,.212f,.84f,.985f,q):pulse(.063f,.255f,.851f,.985f,q);
             float power=pulse(.16f,.29f,.81f,.94f,q);
             float clock=q*16+k;
             // Keep 18 samples on the covered arm even when the distal portion elongates.
@@ -129,8 +129,10 @@ final class OrganicLimbs {
                 else if(i<=18)path[i].set(elbow).lerp(hand,(i-9)/9f);
                 else {
                     float d=(i-18)/18f,b=sin(d*Mth.PI)*extend;
-                    path[i].set(hand).lerp(end,d).add(k==2?0:(left?1:-1)*b*.23f,
-                        b*(k==2?.56f:-.15f*cos(d*Mth.PI)),0);
+                    if(multi){
+                        Vector3f point=local(yankPoint(center,target,side,k,count,extend*d));
+                        path[i].set(hand).lerp(point,ease(0,.27f,d)*ease(0,.18f,extend));
+                    } else path[i].set(hand).lerp(end,d).add((left?1:-1)*b*.23f,-.15f*b*cos(d*Mth.PI),0);
                 }
                 float muscle=.201f+.047f*sin(f*6.28f)*sin(f*6.28f)+power*(heavy?.09f:.018f);
                 float r=Mth.lerp(ease(.46f,.75f,f),muscle,(heavy?.32f:.177f)-.063f*f+.06f*wrap);
@@ -141,9 +143,76 @@ final class OrganicLimbs {
                 path[i].mul(.6f).fma(.2f,path[i-1]).fma(.2f,path[i+1]);
             if(front>0)surface(path,radius,N,SIDES,clock);
             float split=1-.64f*pulse(.23f,.38f,.76f,.925f,q);
-            filaments(q,split,clock,multi?32:56);
+            if(!multi || k==0 || k==(count+1)/2)filaments(q,split,clock,multi?28:48);
+            if(punch || multi)fan(q,clock,extend,multi?5:17,multi?.49f:heavy?1:.59f,multi);
             if(punch)fist(end,(heavy?1:action==SymbioteAction.COMBO_3?.51f:.414f)*pulse(.222f,.37f,.58f,.81f,q));
-            if(wrap>0)embrace(end,e,wrap);
+            if(wrap>0)embrace(path[N],e,wrap);
+        }
+    }
+
+    // Thick roots and delayed hairline tips share the arm spine.
+    private void fan(float q,float clock,float ext,int branches,float weight,boolean multi){
+        Vector3f axis=new Vector3f(),along=new Vector3f(path[N]).sub(path[0]);
+        if(along.lengthSquared()<1e-6f)return;
+        along.normalize();
+        Vector3f lateral=new Vector3f(along.z,0,-along.x);
+        if(lateral.lengthSquared()<1e-6f)lateral.set(1,0,0);
+        lateral.normalize();
+        Vector3f vertical=new Vector3f(along).cross(lateral);
+        for(int j=0;j<branches;j++){
+            float seed=j*2.4f,delay=(j%5)*.013f;
+            boolean fine=j>=(multi?3:8);
+            float w=multi?pulse(.035f,.218f,.86f,.972f,q):pulse(.03f+delay,.379f+delay,.619f+delay,.916f+delay,q);
+            if(w<.005f)continue;
+            strand=fine;
+            float spread=weight*(.195f+.075f*sin(j*4)+.22f*sin(ext*Mth.PI)+.155f*(1-ext)*w);
+            for(int i=0;i<=18;i++){
+                float f=i/18f,a=seed+.19f*sin(5*f+seed+clock*.32f);
+                axis.set(lateral).mul(cos(a)).fma(sin(a),vertical);
+                float bow=sin(Mth.PI*f);
+                float r=spread*bow*(fine?1.55f:1)+.112f*weight*f;
+                fiber[i].set(path[i*2]).fma(r,axis).fma(-bow*(1-ext)*.39f*weight,along);
+                if(fine)fiber[i].fma(-f*f*weight*(.26f+.16f*sin(seed+clock)),along);
+                fiber[i].lerp(path[0],1-w);
+                thin[i]=weight*(fine?.036f:.115f)*w*(1+.17f*sin(5*j))*(.65f+.35f*bow)*(1-f*f*f*f);
+            }
+            surface(fiber,thin,18,fine?5:8,clock);
+        }
+        strand=false;
+    }
+
+    void slam(float p,float time){
+        float pack=pulse(.02f,.2f,.454f,.646f,p);
+        float expand=.39f*pulse(.265f,.417f,.46f,.552f,p);
+        if(pack>.003f)for(int j=0;j<(first?16:38);j++){
+            float seed=j*2.4f,roll=time*2.5f,loft=1.36f*sin(j*8.64f)-.22f;
+            for(int i=0;i<=18;i++){
+                float f=i/18f,a=seed+roll*.45f+1.64f*sin(3.4f*f+seed*.05f)+f*1.74f+.24f*cos(roll-f*4+seed);
+                float r=.39f+.27f*sin(f*Mth.PI)+f*f*(.3f+.62f*pack*(.7f+.3f*sin(j*13)))+expand*f*1.37f;
+                float y=1.16f+f*loft+.46f*sin(4*f+seed+roll*.56f)+expand*f*.39f;
+                float w=pack*ease(0,.22f,f);
+                if(first)fiber[i].set((j%2==0?-1:1)*(.42f+Math.abs(r*cos(a))*w),y-1.62f,-.24f-.6f*f);
+                else fiber[i].set((j%2==0?-.18f:.18f)*(1-w)+w*r*cos(a),Math.max(.045f,1.32f+w*(y-1.32f)),.14f*(1-w)+w*r*sin(a));
+                thin[i]=(j%3==0?.045f:.142f)*pack*(.82f+.22f*cos(seed))*(1-f*f*f)*(first?.62f:1);
+            }
+            surface(fiber,thin,18,7,seed);
+        }
+        if(p<.55f)return;
+        for(int j=0;j<24;j++)for(int pass=0;pass<2;pass++){
+            float a=j*Mth.TWO_PI/24,seed=j*2.4f;
+            boolean rise=pass==1;
+            float w=rise?pulse(.579f+j%5*.006f,.719f+j%4*.009f,.766f,.994f,p):pulse(.55f,.644f,.669f,.828f,p);
+            if(w<.002f)continue;
+            for(int i=0;i<=16;i++){
+                float f=i/16f,b=sin(f*Mth.PI);
+                float angle=a+(rise?.47f*sin(f*4+seed+time*2):.12f*(2*f-1));
+                float r=rise?.51f+.29f*sin(j*1.7f)+f*.84f+.43f*b*sin(seed):f*w*(2.54f+.52f*cos(j*8));
+                float y=.05f+w*(rise?f*(2.88f+.91f*cos(j*2.3f)):.25f*b+f*f*(.56f+.47f*cos(seed)));
+                fiber[i].set(r*cos(angle),y,r*sin(angle));
+                if(first)fiber[i].add(0,-owner.getEyeHeight(),0).rotateX(owner.getViewXRot(partial)*Mth.DEG_TO_RAD);
+                thin[i]=w*(rise?(j%3==0?.057f:.146f):.178f)*(1-f*f*f);
+            }
+            surface(fiber,thin,16,7,seed);
         }
     }
 

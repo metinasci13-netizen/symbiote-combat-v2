@@ -47,6 +47,7 @@ public class ClientSymbioteState {
     public static void tickAll() {
         for (PlayerVisualState s : STATES.values()) {
             if (com.symbiote.mod.CombatMotion.holding(s.action,s.actionTicksRemaining,s.contacts)) continue;
+            if (s.action == SymbioteAction.SLAM && s.actionTicksRemaining == 15) continue;
             if (s.actionTicksRemaining > 0) {
                 s.actionTicksRemaining--;
                 if (s.actionTicksRemaining == 0) {

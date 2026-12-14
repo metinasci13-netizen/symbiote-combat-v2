@@ -193,16 +193,24 @@ public class SymbioteAbilityHandler {
             stateChanged = CombatController.tick(player, data);
 
             if (data.isSlamPending()) {
-                if (!player.onGround()) {
+                if (!player.onGround() && ++data.ticksAirborne>80) {
+                    data.setCurrentAction(SymbioteAction.NONE,0);
+                    stateChanged=true;
+                } else if (!player.onGround()) {
                     data.setSlamLeftGround(true);
-                } else if (data.isSlamLeftGround() || data.getActionTicksRemaining() <= 13) {
+                    if(data.getActionTicksRemaining()==18) {
+                        Vec3 speed=player.getDeltaMovement();
+                        player.setDeltaMovement(speed.x*.55,-1.53,speed.z*.55);
+                        player.hurtMarked=true;
+                    }
+                } else if (data.isSlamLeftGround() || data.getActionTicksRemaining() <= 15) {
                     executeSlamImpact(player, data);
                     stateChanged = true;
                 }
             }
 
             if (data.getActionTicksRemaining() > 0) {
-                data.decrementActionTick();
+                if(!data.isSlamPending() || data.getActionTicksRemaining()>15) data.decrementActionTick();
                 if (data.getActionTicksRemaining() == 0) {
                     data.setGrabbedEntityId(-1);
                     data.clearYankEntityIds();
@@ -224,14 +232,15 @@ public class SymbioteAbilityHandler {
 
     private static void executeSlamImpact(ServerPlayer player, SymbioteData data) {
         data.setSlamPending(false);
+        data.setCurrentAction(SymbioteAction.SLAM,14);
         ServerLevel level = player.serverLevel();
-        AABB aoe = player.getBoundingBox().inflate(5.2, 2.5, 5.2);
-        List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, aoe, e -> e != player && e.isAlive());
+        AABB aoe = player.getBoundingBox().inflate(4, 2.5, 4);
+        List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, aoe, e -> e.distanceToSqr(player)<=16 && CombatController.valid(player,e));
         for (LivingEntity target : targets) {
             Vec3 away = target.position().subtract(player.position());
             Vec3 dir = away.lengthSqr() > 1e-4 ? away.multiply(1, 0, 1).normalize() : new Vec3(0, 0, 1);
-            target.hurt(player.damageSources().playerAttack(player), 14.0F);
-            target.push(dir.x * 1.4, 0.72, dir.z * 1.4);
+            if(!target.hurt(player.damageSources().playerAttack(player), 14.0F))continue;
+            target.push(dir.x * .71, .81, dir.z * .71);
             target.hurtMarked = true;
         }
         level.sendParticles(ParticleTypes.SQUID_INK, player.getX(), player.getY() + 0.3, player.getZ(), 45, 2.2, 0.4, 2.2, 0.18);

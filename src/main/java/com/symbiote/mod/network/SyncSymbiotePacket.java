@@ -42,7 +42,7 @@ public class SyncSymbiotePacket {
         this.actionTicks = buf.readVarInt();
         this.comboStep = buf.readVarInt();
         this.grabbedEntityId = buf.readVarInt();
-        targets=buf.readVarIntArray(3); contacts=buf.readUnsignedByte();
+        targets=buf.readVarIntArray(com.symbiote.mod.CombatMotion.MAX_TARGETS); contacts=buf.readUnsignedByte();
     }
 
     public void encode(FriendlyByteBuf buf) {

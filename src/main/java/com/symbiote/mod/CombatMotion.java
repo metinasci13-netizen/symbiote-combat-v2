@@ -27,8 +27,15 @@ public final class CombatMotion {
     public static float pulse(float a,float b,float c,float d,float t) {
         return ease(a,b,t)*(1-ease(c,d,t));
     }
+    public static final int MAX_TARGETS = 8;
+    private static final float[] DELAYS = {.045f,.024f,.006f,.036f,.012f,.054f,.018f,.030f};
+    public static float yankReach(float q) { return pulse(.112f,.268f,.815f,.948f,q); }
+    public static float yankLift(float q) {
+        float fall = Mth.clamp((q-.68f)/.109f,0,1);
+        return ease(.342f,.51f,q)*(1-fall*fall);
+    }
     public static float phase(float t, int slot, boolean multi) {
-        return multi ? t + (.05f-.05f*slot)*pulse(0,.18f,.73f,.99f,t) : t;
+        return multi ? t - DELAYS[slot]*(1-.65f*ease(.52f,.68f,t)) : t;
     }
     public static float reach(float t) { return pulse(.265f,.42f,.747f,.85f,t); }
     public static boolean punching(SymbioteAction a) {
@@ -48,6 +55,13 @@ public final class CombatMotion {
         Vec3 v = from.subtract(center);
         double depth = Math.max(Math.abs(v.x),Math.abs(v.z));
         return center.add(v.scale(Math.min(.48, e.getBbWidth()*.46/Math.max(.001,depth))));
+    }
+    public static Vec3 yankPoint(Vec3 origin, Vec3 end, Vec3 side, int slot, int count, double f) {
+        double sign = slot*2<count ? 1 : -1;
+        Vec3 root=origin.add(side.scale(sign*.34)).add(0,.09*(slot%3),0);
+        double bow=Math.sin(Math.PI*f);
+        return root.lerp(end,f).add(side.scale(sign*bow*(.34+.08*Math.sin(slot))))
+            .add(0,bow*(.16+.21*Math.cos(slot*2)),0);
     }
     public static Vec3 curve(Vec3 start, Vec3 end, Vec3 side, int slot, double f) {
         double arch = Math.sin(Math.PI*f);

@@ -20,7 +20,7 @@ import static com.symbiote.mod.CombatMotion.*;
 final class CombatController {
     private CombatController() {}
 
-    private static boolean valid(ServerPlayer p, LivingEntity e) {
+    static boolean valid(ServerPlayer p, LivingEntity e) {
         return e != p && e.isAlive() && e.isAttackable() && !e.isSpectator() && !e.isInvulnerable()
             && (!(e instanceof ServerPlayer other) || (!other.isCreative() && p.canHarmPlayer(other)))
             && p.hasLineOfSight(e);
@@ -30,7 +30,7 @@ final class CombatController {
         Vec3 eye=p.getEyePosition(), dir=p.getLookAngle();
         Vec3 center=e.getBoundingBox().getCenter();
         return aim(p,1).distanceTo(center)<=RANGE && (multi
-            ? center.subtract(eye).normalize().dot(dir)>.68
+            ? center.subtract(eye).multiply(1,0,1).normalize().dot(dir.multiply(1,0,1).normalize())>=.32
             : e.getBoundingBox().inflate(.19).clip(eye,eye.add(dir.scale(RANGE))).isPresent());
     }
 
@@ -43,9 +43,9 @@ final class CombatController {
         Vec3 eye=p.getEyePosition(),ray=eye.add(p.getLookAngle().scale(RANGE));
         targets.sort(Comparator.comparingDouble(e-> multi ? e.distanceToSqr(p)
             : e.getBoundingBox().inflate(.19).clip(eye,ray).map(eye::distanceToSqr).orElse(Double.MAX_VALUE)));
-        targets=targets.subList(0,Math.min(multi?3:1,targets.size()));
+        targets=targets.subList(0,Math.min(multi?MAX_TARGETS:1,targets.size()));
         targets.sort(Comparator.comparingDouble((LivingEntity e)->e.position().subtract(p.position()).dot(side)).reversed());
-        if(targets.size()==3) java.util.Collections.swap(targets,1,2);
+
         for(var e:targets)data.getYankEntityIds().add(e.getId());
         p.serverLevel().playSound(null,p.blockPosition(),multi?SoundEvents.WARDEN_ROAR:SoundEvents.FISHING_BOBBER_THROW,SoundSource.PLAYERS,1,.75f);
     }
@@ -55,15 +55,16 @@ final class CombatController {
             .getType()==HitResult.Type.MISS;
     }
 
-    private static boolean touches(ServerPlayer p, LivingEntity e, int slot, float q) {
+    private static boolean touches(ServerPlayer p, LivingEntity e, int slot, float q, int count) {
         Vec3 origin=aim(p,1), side=p.getLookAngle().cross(new Vec3(0,1,0)).normalize();
         Vec3 start=origin.add(side.scale(slot==0?.36:slot==1?-.36:0)).add(0,slot==2?.95:0,0);
         Vec3 end=contact(e,origin,1);
+        if(count>0)start=yankPoint(origin,end,side,slot,count,0);
         Vec3 last=start;
         double length=0;
         if(!clear(p,origin,start))return false;
         for(int k=1;k<=10;k++){
-            Vec3 point=curve(start,end,side,slot,reach(q)*k/10.0);
+            Vec3 point=count>0 ? yankPoint(origin,end,side,slot,count,yankReach(q)*k/10.0) : curve(start,end,side,slot,reach(q)*k/10.0);
             length+=last.distanceTo(point);
             if(length>RANGE+.26 || !clear(p,last,point))return false;
             last=point;
@@ -134,17 +135,22 @@ final class CombatController {
                 || (!held && !aimed(p,e,multi) && (multi || !aimed(p,e,true))) || p.distanceToSqr(e)>30.25){
                 ids.set(i,-1); d.contacts&=~bit; changed=true; continue;
             }
-            if(q<.42f)continue;
-            if(q>=.747f){
+            if(q<(multi?.268f:.42f))continue;
+            if(q>=(multi?.789f:.747f)){
                 if(held){
+                    if(multi) {
+                        double dy=Math.min(0,d.liftOrigins[i].y-e.getY());
+                        e.move(net.minecraft.world.entity.MoverType.SELF,new Vec3(0,Math.max(-1.6,dy),0));
+                        p.serverLevel().sendParticles(ParticleTypes.SQUID_INK,e.getX(),e.getY()+.12,e.getZ(),9,.31,.12,.31,.06);
+                    }
                     e.hurt(p.damageSources().playerAttack(p),multi?16:10);
-                    e.setDeltaMovement(0,multi?-1.65:-1.1,0);
+                    e.setDeltaMovement(0,multi?-.24:-1.1,0);
                     e.hurtMarked=true;
                     d.contacts&=~bit;changed=true;
                 }
                 continue;
             }
-            if((multi || !held) && !touches(p,e,i,q)){
+            if(!held && !touches(p,e,i,q,multi?ids.size():0)){
                 ids.set(i,-1); d.contacts&=~bit;changed=true;continue;
             }
             if(!held){
@@ -155,13 +161,16 @@ final class CombatController {
                 carry(p,d,e,q);
                 continue;
             }
-            Vec3 pos=d.liftOrigins[i].add(0,(i==2?1.55:1.09)*ease(.533f,.665f,q),0);
+            Vec3 origin=d.liftOrigins[i];
+            float lift=yankLift(q);
+            Vec3 inward=p.position().subtract(origin).multiply(1,0,1).scale(.137*lift);
+            double height=2.36+.28*Math.cos(i*2)+.54*(i%2);
+            Vec3 pos=origin.add(inward).add(0,height*lift,0);
             Vec3 delta=pos.subtract(e.position());
-            if(delta.lengthSqr()>.64 || !p.level().noCollision(e,e.getBoundingBox().move(delta))
-                || !clear(p,e.getBoundingBox().getCenter(),e.getBoundingBox().getCenter().add(delta))){
+            if(delta.lengthSqr()>3.61 || !clear(p,aim(p,1),contact(e,aim(p,1),1))){
                 ids.set(i,-1);d.contacts&=~bit;changed=true;continue;
             }
-            e.teleportTo(pos.x,pos.y,pos.z);
+            e.move(net.minecraft.world.entity.MoverType.SELF,delta);
             e.setDeltaMovement(Vec3.ZERO);e.hurtMarked=true;e.fallDistance=0;
         }
         if(d.contacts==0)d.setGrabbedEntityId(-1);
