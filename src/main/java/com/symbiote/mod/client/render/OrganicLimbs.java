@@ -108,7 +108,11 @@ final class OrganicLimbs {
             if(multi && e==null)continue;
             boolean held=(state.contacts&(1<<k))!=0 && e!=null;
             float wrap=held?(multi?pulse(.268f,.333f,.77f,.818f,q):pulse(.42f,.527f,.681f,.747f,q)):0;
-            double distance=punch?punchDistance(action):multi?2.65:RANGE;
+            double distance=heavy?chargedReach(state.powerTicks):punch?punchDistance(action):multi?2.65:RANGE;
+            if(heavy && state.aimId>=0) {
+                Entity focus=owner.level().getEntity(state.aimId);
+                if(focus!=null)dir=assisted(dir,focus.getPosition(partial).add(0,focus.getBbHeight()*.57,0).subtract(center));
+            }
             Vec3 target=center.add(dir.scale(distance)).add(side.scale(multi?(k==0?1:k==1?-1:0):0));
             if(e!=null)target=contact(e,center,partial);
             float extend=punch?pulse(.313f,.49f,.52f,.827f,q):multi?yankReach(q):reach(q);

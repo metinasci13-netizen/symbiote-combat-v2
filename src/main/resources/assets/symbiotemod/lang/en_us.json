@@ -10,5 +10,10 @@
   "symbiotemod.message.surge_on": "Symbiote Surge Activated",
   "symbiotemod.message.surge_off": "Symbiote Retracted",
   "symbiotemod.message.need_surge": "Press [G] first to activate Symbiote Surge!",
-  "symbiotemod.message.loaded": "Symbiote Mod v1.1.0 ready — Press [G] to transform, [R/C/V/B/Z/X] for skills"
+  "symbiotemod.message.loaded": "Symbiote • G transform, V grab, Z multi-grab",
+  "symbiotemod.message.grip": "Attack · Hit    %s · Throw    %s · Slam    %s · Release",
+  "symbiotemod.message.multi": "Attack · Hit    %s · Throw    %s · Slam    %s · Release    %s · Target",
+  "symbiotemod.message.power": "Punch  %s%%   •   %s blocks",
+  "symbiotemod.message.throw_power": "Throw  %s%%",
+  "symbiotemod.message.focus": "Target %s   •   %s"
 }

@@ -12,6 +12,39 @@ public class SymbioteData {
     private int comboStep = 0;
     private int comboWindowTicks = 0;
     public int contacts;
+    public int chargeStart=-1, powerTicks, aimId=-1;
+    public boolean dropping;
+    // Secondary attacks never replace the contact mask or reset the grasp animation.
+    public final GripStrike grip = new GripStrike();
+    public int areaHits, bufferedPower;
+    public int catchTarget=-1;
+    public boolean followUp;
+    public final int[] areaVictims = new int[32];
+    public final java.util.List<Flight> inFlight = new ArrayList<>();
+    public record Flight(java.util.UUID target, int expiry, boolean slam, float damage,
+                         net.minecraft.world.phys.Vec3 previous) {}
+
+    public static final class GripStrike {
+        public int selected=-1, target=-1, due=-1, ready, combo, expires;
+        public boolean queued;
+        public void clear(){
+            selected=target=due=-1;
+            ready=combo=expires=0;
+            queued=false;
+        }
+    }
+    public final net.minecraft.world.phys.Vec3[] velocities=new net.minecraft.world.phys.Vec3[com.symbiote.mod.CombatMotion.MAX_TARGETS];
+    public void dropGroup() {
+        grip.clear();
+        dropping=true;
+        actionTicksRemaining=14;
+    }
+    public void freeGroup() {
+        grip.clear();
+        contacts=0;
+        actionTicksRemaining=7;
+        java.util.Collections.fill(yankEntityIds,-1);
+    }
     public final net.minecraft.world.phys.Vec3[] liftOrigins = new net.minecraft.world.phys.Vec3[com.symbiote.mod.CombatMotion.MAX_TARGETS];
     public double holdDistance = 1.85;
     public net.minecraft.world.phys.Vec3 holdStep = net.minecraft.world.phys.Vec3.ZERO;
@@ -36,6 +69,15 @@ public class SymbioteData {
 
     public void setCurrentAction(SymbioteAction action, int ticks) {
         clearYankEntityIds();
+        areaHits=0;
+        catchTarget=-1;
+        followUp=false;
+        bufferedPower=0;
+        dropping=false;
+        aimId=-1;
+        powerTicks=0;
+        chargeStart=-1;
+        java.util.Arrays.fill(velocities,net.minecraft.world.phys.Vec3.ZERO);
         buffered = SymbioteAction.NONE;
         holdDistance = 1.85;
         holdStep = net.minecraft.world.phys.Vec3.ZERO;
@@ -50,6 +92,7 @@ public class SymbioteData {
     }
 
     public void releaseGrip() {
+        grip.clear();
         contacts = 0;
         grabbedEntityId = -1;
         actionTicksRemaining = 10;
@@ -103,6 +146,7 @@ public class SymbioteData {
     }
 
     public void clearYankEntityIds() {
+        grip.clear();
         contacts=0;
         this.yankEntityIds.clear();
     }

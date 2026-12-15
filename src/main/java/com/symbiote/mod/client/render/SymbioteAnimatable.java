@@ -126,9 +126,12 @@ public class SymbioteAnimatable implements GeoAnimatable {
             protected double adjustTick(double tick) {
                 double elapsed = super.adjustTick(tick);
                 // Zero speed would rewind to the first frame in GeckoLib 4.4.9.
-                if (gripPaused && elapsed >= 25.0) {
-                    tickOffset = tick - 25.0;
-                    return 25.0;
+                int hold = action == SymbioteAction.YANK
+                    ? SymbioteAction.YANK.durationTicks - com.symbiote.mod.CombatMotion.GROUP_HOLD
+                    : SymbioteAction.GRAB.durationTicks - com.symbiote.mod.CombatMotion.HOLD_TICKS;
+                if (gripPaused && elapsed >= hold) {
+                    tickOffset = tick - hold;
+                    return hold;
                 }
                 return elapsed;
             }

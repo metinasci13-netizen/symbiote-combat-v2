@@ -1,27 +1,33 @@
 # Symbiote Combat • Forge 1.20.1
 
-[1.3.0 JAR dosyasını indir](https://github.com/metinasci13-netizen/symbiote-combat-v2/releases/download/v1.3.0/symbiotemod-1.3.0.jar)
+## 1.4.0-beta2
+
+[Dövüş betasını indir](https://github.com/metinasci13-netizen/symbiote-combat-v2/raw/combat-beta2/downloads/symbiotemod-1.4.0-beta2.jar) · [Önceki sürüm 1.3.0](https://github.com/metinasci13-netizen/symbiote-combat-v2/releases/download/v1.3.0/symbiotemod-1.3.0.jar)
 
 Java 17, Forge 47.2.20 ve GeckoLib Forge 4.4.9 ile derlenir. Mod JAR dosyasını ve GeckoLib'i Minecraft 1.20.1 profilinin `mods` klasörüne yerleştirin. Eski Symbiote JAR dosyasını aynı klasörde bırakmayın. Çok oyunculu kullanımda istemci ve sunucuda aynı sürüm gerekir.
 
 | Tuş | Hareket |
 |---|---|
 | G | Simbiyotu aç veya kapat |
-| Sol tık | Üçlü kombo |
-| R | Dev yumruk |
-| C | Delici saldırı |
+| Sol tık | Üçlü kombo veya tuttuğun hedefe vur |
+| R | Bir saniyeye kadar güç biriktirip bırak. Tutuşta fırlatır |
+| C | Delici saldırı veya çoklu tutuşta hedef değiştir |
 | V | Nişan aldığın canlıyı tut, tekrar basarak bırak |
-| B | Yere vur |
-| Z | Görüş alanındaki en fazla sekiz hedefi yakala |
+| B | Tuttuğun hedefleri yere vur. Eller boşsa sıçrayıp yere çarp |
+| Z | Önündeki en yakın sekiz hedefe kadar yakala. Tekrar basınca yere vur |
 | X | Alan saldırısı |
 
 ## Serbest tutma
 
-V ile bir canlıya nişan alıp yakalayın. Temastan sonra hedef, siz hareket ederken bakışınızı izler. Fare tekerleği mesafeyi değiştirir. V hedefi serbest bırakır. Sol tık ileri fırlatır, R daha güçlü fırlatır, B aşağı savurur. Hedef oyuncu eğilerek kurtulabilir. Sunucunun PvP ve takım korumaları geçerlidir.
+V ile tek hedefi 4,5 bloktan, Z ile grubu 7 blok içinde 170 derecelik açıdan yakalamayı deneyin. Tekerlek tutuş mesafesini 0,95 ile 5,5 blok arasında ayarlar. Bakışınız yönü ve yüksekliği belirler. Sol tık rakibi bırakmadan 4, 5 ve 7 temel hasarlı bir seri başlatır. Her vuruş için bir kez tıklayın. Grup içinde C ile hedef değiştirebilirsiniz. V ile hasarsız bırakın. Hedef oyuncu eğilerek kurtulabilir.
+
+R yumruğunu bırakıp darbe gelmeden V tuşuna basın. Uygun bir rakibi havaya kaldırıp yakalamayı denersiniz. C veya üçüncü kombo darbesi sırasında da V komutu verilebilir. Rakip ölürse, araya duvar girerse veya menzilden çıkarsa yakalama gerçekleşmez. Fırlatma sırasında duvar, zemin ve başka bir canlıyla çarpışma kontrol edilir.
+
+Bu beta mevcut V4 görsellerini kullanır. V6 hareketleri ayrı bir önizlemedir. Ağ protokolü 6'dır.
 
 ## Test
 
-Bu sürüm oyun içi doğrulama bekliyor. İlk denemeyi ayrı bir test dünyasında yapın. V ile hedefi 2–3 bloktan yakalamayı, araya blok koymayı ve menzil dışına çıkmayı deneyin. Z ile sekiz hedefin farklı zamanlarda kalktığını, R ve sol tık ile hasarın darbe sırasında geldiğini kontrol edin.
+Forge sunucu testlerini çalıştırmak için `gradle runGameTestServer` kullanın. Testler ayrı bir dünyada çalışır ve dağıtım JAR dosyasına girmez. Gerçek oyuncularla ağ gecikmesi, görsel uyum ve FPS ayrıca denenmelidir.
 
 ## Derleme
 

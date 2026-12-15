@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -19,7 +18,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -80,20 +78,37 @@ public class SymbioteAbilityHandler {
 
     public static void triggerAbility(ServerPlayer player, SymbioteAction requested) {
         player.getCapability(SymbioteProvider.SYMBIOTE_CAP).ifPresent(data -> {
+            if (!player.isAlive() || player.isSpectator()) return;
             if (!data.isSymbioteActive() && requested != SymbioteAction.SURGE) {
                 player.displayClientMessage(Component.translatable("symbiotemod.message.need_surge"), true);
                 return;
             }
 
-            if (data.getCurrentAction() == SymbioteAction.GRAB && data.contacts != 0) {
-                if (CombatController.control(player,data,requested)) syncToTracking(player);
+            if(requested==SymbioteAction.NONE || requested==SymbioteAction.SURGE)return;
+            if(requested==SymbioteAction.CANCEL_CHARGE){data.chargeStart=-1;return;}
+            if(requested==SymbioteAction.CHARGE){
+                if(data.chargeStart<0)data.chargeStart=player.tickCount;
+                return;
+            }
+            if(data.contacts!=0 && (data.getCurrentAction()==SymbioteAction.YANK ||
+                    data.getCurrentAction()==SymbioteAction.GRAB)){
+                if(GripCombat.control(player,data,requested))syncToTracking(player);
                 return;
             }
             if (requested == SymbioteAction.PULL_CLOSER || requested == SymbioteAction.PUSH_AWAY) return;
-            if (data.getActionTicksRemaining() > 5) {
-                // Store one input during recovery instead of restarting the current strike.
-                if (com.symbiote.mod.CombatMotion.punching(data.getCurrentAction())
-                    && data.getActionTicksRemaining() <= 10) data.buffered = requested;
+            int remaining=data.getActionTicksRemaining();
+            if(remaining>5){
+                boolean catchRequest=requested==SymbioteAction.GRAB && switch(data.getCurrentAction()){
+                    case STRIKE, PUNCH_HEAVY, COMBO_3 -> true;
+                    default -> false;
+                };
+                if(catchRequest || com.symbiote.mod.CombatMotion.canQueue(data.getCurrentAction(),remaining)){
+                    // Only one pending action, with charge sampled on release, not at execution.
+                    data.buffered=requested;
+                    data.bufferedPower=requested==SymbioteAction.PUNCH_HEAVY && data.chargeStart>=0
+                        ? Math.min(20,player.tickCount-data.chargeStart):0;
+                }
+                if(requested==SymbioteAction.PUNCH_HEAVY)data.chargeStart=-1;
                 return;
             }
             switch (requested) {
@@ -111,6 +126,13 @@ public class SymbioteAbilityHandler {
         });
     }
 
+    private static void triggerBuffered(ServerPlayer p,SymbioteData d,SymbioteAction next){
+        int power=d.bufferedPower;
+        d.setCurrentAction(SymbioteAction.NONE,0);
+        if(next==SymbioteAction.PUNCH_HEAVY)d.chargeStart=p.tickCount-power;
+        triggerAbility(p,next);
+    }
+
     private static void handleComboPunch(ServerPlayer player, SymbioteData data) {
         int nextStep = data.getComboWindowTicks() > 0 ? (data.getComboStep() % 3) + 1 : 1;
         SymbioteAction comboAction = switch (nextStep) {
@@ -126,31 +148,14 @@ public class SymbioteAbilityHandler {
     }
 
     private static void handleHeavyPunch(ServerPlayer player, SymbioteData data) {
+        int ticks=data.chargeStart<0?0:Math.min(20,player.tickCount-data.chargeStart);
         data.setCurrentAction(SymbioteAction.PUNCH_HEAVY, SymbioteAction.PUNCH_HEAVY.durationTicks);
+        data.powerTicks=ticks;
+        data.aimId=CombatController.focus(player,ticks);
     }
 
     private static void handleStrike(ServerPlayer player, SymbioteData data) {
-        if (data.getActionTicksRemaining() > 4) return;
         data.setCurrentAction(SymbioteAction.STRIKE, SymbioteAction.STRIKE.durationTicks);
-
-        ServerLevel level = player.serverLevel();
-        Vec3 look = player.getLookAngle().normalize();
-        Vec3 start = player.getEyePosition();
-
-        for (double d = 1.5; d <= 6.5; d += 1.25) {
-            Vec3 pt = start.add(look.scale(d));
-            level.sendParticles(ParticleTypes.SQUID_INK, pt.x, pt.y, pt.z, 6, 0.3, 0.3, 0.3, 0.06);
-        }
-
-        AABB pierceBox = new AABB(start, start.add(look.scale(6.8))).inflate(1.35);
-        List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, pierceBox, e -> e != player && e.isAlive());
-        for (LivingEntity target : targets) {
-            target.hurt(player.damageSources().playerAttack(player), 12.0F);
-            target.push(look.x * 1.2, 0.35, look.z * 1.2);
-            target.hurtMarked = true;
-        }
-
-        level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW, SoundSource.PLAYERS, 1.0F, 0.65F);
     }
 
     private static void handleSlamStart(ServerPlayer player, SymbioteData data) {
@@ -167,31 +172,20 @@ public class SymbioteAbilityHandler {
         player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.ENDER_DRAGON_FLAP, SoundSource.PLAYERS, 0.8F, 0.7F);
     }
 
-    private static void handleTempest(ServerPlayer player, SymbioteData data) {
-        if (data.getActionTicksRemaining() > 5) return;
-        data.setCurrentAction(SymbioteAction.TEMPEST, SymbioteAction.TEMPEST.durationTicks);
-
-        ServerLevel level = player.serverLevel();
-        AABB aoe = player.getBoundingBox().inflate(6.0, 2.8, 6.0);
-        List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, aoe, e -> e != player && e.isAlive());
-        for (LivingEntity target : targets) {
-            Vec3 away = target.position().subtract(player.position());
-            Vec3 dir = away.lengthSqr() > 1e-4 ? away.multiply(1, 0, 1).normalize() : new Vec3(0, 0, 1);
-            target.hurt(player.damageSources().playerAttack(player), 15.0F);
-            target.push(dir.x * 1.85, 0.78, dir.z * 1.85);
-            target.hurtMarked = true;
-        }
-        level.sendParticles(ParticleTypes.SQUID_INK, player.getX(), player.getY() + 1.0, player.getZ(), 52, 2.5, 0.9, 2.5, 0.2);
-        level.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1.05F, 0.62F);
+    private static void handleTempest(ServerPlayer player,SymbioteData data) {
+        data.setCurrentAction(SymbioteAction.TEMPEST,SymbioteAction.TEMPEST.durationTicks);
     }
 
     public static void tickPlayer(ServerPlayer player) {
         player.getCapability(SymbioteProvider.SYMBIOTE_CAP).ifPresent(data -> {
-            boolean stateChanged = false;
             data.decrementComboWindow();
 
-            stateChanged = CombatController.tick(player, data);
-
+            boolean stateChanged = CombatController.tick(player, data);
+            if(data.catchTarget>=0){
+                CombatController.startCatch(data);
+                syncToTracking(player);
+                return;
+            }
             if (data.isSlamPending()) {
                 if (!player.onGround() && ++data.ticksAirborne>80) {
                     data.setCurrentAction(SymbioteAction.NONE,0);
@@ -218,10 +212,9 @@ public class SymbioteAbilityHandler {
                 }
             }
 
-            if (data.getActionTicksRemaining() <= 5 && data.buffered != SymbioteAction.NONE) {
-                SymbioteAction pending = data.buffered;
-                data.buffered = SymbioteAction.NONE;
-                triggerAbility(player,pending);
+            if (data.buffered!=SymbioteAction.NONE && !data.isSlamPending() && data.contacts==0 &&
+                    data.getActionTicksRemaining()<=com.symbiote.mod.CombatMotion.recovery(data.getCurrentAction())){
+                triggerBuffered(player,data,data.buffered);
                 return;
             }
             if (stateChanged) {
@@ -256,7 +249,7 @@ public class SymbioteAbilityHandler {
                 data.getActionTicksRemaining(),
                 data.getComboStep(),
                 data.getGrabbedEntityId(), data.getYankEntityIds().stream().mapToInt(Integer::intValue).toArray(), data.contacts
-            );
+            ).punch(data.powerTicks,data.aimId);
             ModNetworking.sendToTrackingAndSelf(pkt, player);
         });
     }
@@ -270,7 +263,7 @@ public class SymbioteAbilityHandler {
                 data.getActionTicksRemaining(),
                 data.getComboStep(),
                 data.getGrabbedEntityId(), data.getYankEntityIds().stream().mapToInt(Integer::intValue).toArray(), data.contacts
-            );
+            ).punch(data.powerTicks,data.aimId);
             ModNetworking.sendToPlayer(pkt, receiver);
         });
     }

@@ -174,7 +174,7 @@ public class SymbioteTentacleRenderer {
         float tNorm = (action != SymbioteAction.NONE && action.durationTicks > 0)
             ? Mth.clamp(((action.durationTicks - state.actionTicksRemaining) + partialTick) / (float) action.durationTicks, 0.0F, 1.0F)
             : 0.0F;
-        if(com.symbiote.mod.CombatMotion.holding(action,state.actionTicksRemaining,state.contacts)) tNorm=25/38f;
+        if(com.symbiote.mod.CombatMotion.holding(action,state.actionTicksRemaining,state.contacts)) tNorm=1-state.actionTicksRemaining/(float)action.durationTicks;
         float time = (player.tickCount + partialTick) * 0.05F;
         float mainSign = (player.getMainArm() == HumanoidArm.RIGHT) ? 1.0F : -1.0F;
 

@@ -21,7 +21,7 @@ final class CombatController {
     private CombatController() {}
 
     static boolean valid(ServerPlayer p, LivingEntity e) {
-        return e != p && e.isAlive() && e.isAttackable() && !e.isSpectator() && !e.isInvulnerable()
+        return e != p && !p.isAlliedTo(e) && e.isAlive() && e.isAttackable() && !e.isSpectator() && !e.isInvulnerable()
             && (!(e instanceof ServerPlayer other) || (!other.isCreative() && p.canHarmPlayer(other)))
             && p.hasLineOfSight(e);
     }
@@ -29,33 +29,53 @@ final class CombatController {
     private static boolean aimed(ServerPlayer p, LivingEntity e, boolean multi) {
         Vec3 eye=p.getEyePosition(), dir=p.getLookAngle();
         Vec3 center=e.getBoundingBox().getCenter();
-        return aim(p,1).distanceTo(center)<=RANGE && (multi
-            ? center.subtract(eye).multiply(1,0,1).normalize().dot(dir.multiply(1,0,1).normalize())>=.32
-            : e.getBoundingBox().inflate(.19).clip(eye,eye.add(dir.scale(RANGE))).isPresent());
+        if(multi)return inFan(dir,center.subtract(aim(p,1)));
+        return aim(p,1).distanceTo(center)<=RANGE &&
+            e.getBoundingBox().inflate(.19).clip(eye,eye.add(dir.scale(RANGE))).isPresent();
     }
 
     static void launch(ServerPlayer p, SymbioteData data, boolean multi) {
         var a=multi?SymbioteAction.YANK:SymbioteAction.GRAB;
         data.setCurrentAction(a,a.durationTicks);
+        if(multi)data.holdDistance=3.65;
         Vec3 side=p.getLookAngle().cross(new Vec3(0,1,0)).normalize();
         List<LivingEntity> targets=new ArrayList<>(p.serverLevel().getEntitiesOfClass(
-            LivingEntity.class,p.getBoundingBox().inflate(RANGE),e->aimed(p,e,multi)&&valid(p,e)));
+            LivingEntity.class,p.getBoundingBox().inflate(multi?GROUP_RANGE:RANGE),e->aimed(p,e,multi)&&valid(p,e)));
         Vec3 eye=p.getEyePosition(),ray=eye.add(p.getLookAngle().scale(RANGE));
         targets.sort(Comparator.comparingDouble(e-> multi ? e.distanceToSqr(p)
             : e.getBoundingBox().inflate(.19).clip(eye,ray).map(eye::distanceToSqr).orElse(Double.MAX_VALUE)));
         targets=targets.subList(0,Math.min(multi?MAX_TARGETS:1,targets.size()));
-        targets.sort(Comparator.comparingDouble((LivingEntity e)->e.position().subtract(p.position()).dot(side)).reversed());
+        targets.sort(Comparator.comparingDouble((LivingEntity e)->e.position().subtract(p.position()).multiply(1,0,1).normalize().dot(side)).reversed());
 
         for(var e:targets)data.getYankEntityIds().add(e.getId());
         p.serverLevel().playSound(null,p.blockPosition(),multi?SoundEvents.WARDEN_ROAR:SoundEvents.FISHING_BOBBER_THROW,SoundSource.PLAYERS,1,.75f);
     }
 
-    private static boolean clear(ServerPlayer p, Vec3 a, Vec3 b) {
+    // V queued before a launcher connects trades forward knockback for an air catch.
+    // Target selection stays server-side. The normal contact test still gates capture.
+    static boolean queueCatch(ServerPlayer p,SymbioteData d,LivingEntity e){
+        if(d.buffered!=SymbioteAction.GRAB || d.catchTarget!=-1 || !e.isAlive())return false;
+        Vec3 delta=e.getBoundingBox().getCenter().subtract(aim(p,1));
+        if(delta.lengthSqr()>36 || delta.normalize().dot(p.getLookAngle())<.82)return false;
+        d.catchTarget=e.getId();
+        e.setDeltaMovement(p.getLookAngle().multiply(1,0,1).scale(.09).add(0,.54,0));
+        e.hurtMarked=true;
+        return true;
+    }
+
+    static void startCatch(SymbioteData d){
+        int target=d.catchTarget;
+        d.setCurrentAction(SymbioteAction.GRAB,SymbioteAction.GRAB.durationTicks-8);
+        d.followUp=true;
+        d.getYankEntityIds().add(target);
+    }
+
+    static boolean clear(ServerPlayer p, Vec3 a, Vec3 b) {
         return p.level().clip(new ClipContext(a,b,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p))
             .getType()==HitResult.Type.MISS;
     }
 
-    private static boolean touches(ServerPlayer p, LivingEntity e, int slot, float q, int count) {
+    private static boolean touches(ServerPlayer p, LivingEntity e, int slot, float q, int count,boolean followUp) {
         Vec3 origin=aim(p,1), side=p.getLookAngle().cross(new Vec3(0,1,0)).normalize();
         Vec3 start=origin.add(side.scale(slot==0?.36:slot==1?-.36:0)).add(0,slot==2?.95:0,0);
         Vec3 end=contact(e,origin,1);
@@ -66,30 +86,51 @@ final class CombatController {
         for(int k=1;k<=10;k++){
             Vec3 point=count>0 ? yankPoint(origin,end,side,slot,count,yankReach(q)*k/10.0) : curve(start,end,side,slot,reach(q)*k/10.0);
             length+=last.distanceTo(point);
-            if(length>RANGE+.26 || !clear(p,last,point))return false;
+            if(length>(count>0||followUp?GROUP_RANGE+.54:RANGE+.26) || !clear(p,last,point))return false;
             last=point;
         }
         return e.getBoundingBox().inflate(.035).contains(last);
     }
 
-    static boolean control(ServerPlayer p, SymbioteData d, SymbioteAction input) {
-        if (input == SymbioteAction.PULL_CLOSER || input == SymbioteAction.PUSH_AWAY) {
-            d.holdDistance = gripDistance(d.holdDistance, input == SymbioteAction.PULL_CLOSER);
-            return false;
+    static int focus(ServerPlayer p,int ticks) {
+        double reach=chargedReach(ticks);
+        Vec3 start=aim(p,1),view=p.getLookAngle();
+        double best=.98480775;
+        int id=-1;
+        for(var e:p.serverLevel().getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(reach),e->valid(p,e))) {
+            Vec3 offset=e.position().add(0,e.getBbHeight()*.57,0).subtract(start);
+            double dot=view.dot(offset.normalize());
+            if(dot>best && offset.length()<=reach+.3){best=dot;id=e.getId();}
         }
-        if (input != SymbioteAction.GRAB && input != SymbioteAction.COMBO_1
-                && input != SymbioteAction.PUNCH_HEAVY && input != SymbioteAction.SLAM) return false;
-        if (p.level().getEntity(d.getGrabbedEntityId()) instanceof LivingEntity e && valid(p,e)
-                && p.distanceToSqr(e) < 30 && input != SymbioteAction.GRAB) {
-            boolean down = input == SymbioteAction.SLAM;
-            boolean heavy = input == SymbioteAction.PUNCH_HEAVY;
-            e.hurt(p.damageSources().playerAttack(p), heavy ? 16 : 10);
-            e.setDeltaMovement(down ? new Vec3(0,-1.65,0)
-                : p.getLookAngle().scale(heavy ? 2.25 : 1.55).add(0,.14,0));
-            e.hurtMarked = true;
+        return id;
+    }
+
+    private static void steerGroup(ServerPlayer p,SymbioteData d,LivingEntity e,int slot,float q){
+        double rank=0,count=Integer.bitCount(d.contacts);
+        for(int i=0;i<slot;i++)if((d.contacts&(1<<i))!=0)rank++;
+        double lane=rank-(count-1)*.5;
+        Vec3 view=p.getLookAngle();
+        Vec3 side=new Vec3(-Math.cos(Math.toRadians(p.getYRot())),0,-Math.sin(Math.toRadians(p.getYRot())));
+        Vec3 formation=p.getEyePosition().add(view.scale(d.holdDistance)).add(side.scale(-lane*1.03))
+            .add(0,.62+.44*(slot%2)+.11*Math.sin(p.tickCount*.16+slot*2.4)-e.getBbHeight()*.35,0);
+        Vec3 goal=d.liftOrigins[slot].lerp(formation,ease(.342f,.56f,q));
+        Vec3 delta=follow(e.position(),goal,d.velocities[slot]).subtract(e.position());
+        if(d.dropping)delta=new Vec3(delta.x*.23,-Math.min(1.85,.42+Math.max(0,q-.66)*12),delta.z*.23);
+        d.velocities[slot]=moveHeld(e,delta);
+    }
+
+    private static Vec3 moveHeld(LivingEntity e,Vec3 delta){
+        Vec3 before=e.position();
+        if(e instanceof ServerPlayer){
+            // Let normal player collision and movement packets handle walls and floors.
+            e.setDeltaMovement(delta);
+        }else{
+            e.move(net.minecraft.world.entity.MoverType.SELF,delta);
+            e.setDeltaMovement(Vec3.ZERO);
         }
-        d.releaseGrip();
-        return true;
+        e.fallDistance=0;
+        e.hurtMarked=true;
+        return e instanceof ServerPlayer?delta:e.position().subtract(before);
     }
 
     // Never replace a mob's gravity or AI flags. Vanilla movement clips each step
@@ -97,29 +138,31 @@ final class CombatController {
     private static void carry(ServerPlayer p, SymbioteData d, LivingEntity e, float q) {
         Vec3 eye=p.getEyePosition(),dir=p.getLookAngle();
         double margin=.24+e.getBbWidth()*.5;
-        double distance=Math.max(.75+margin,d.holdDistance);
+        double distance=Math.max(.38+margin,d.holdDistance);
         Vec3 center=eye.add(dir.scale(distance));
         var obstacle=p.level().clip(new ClipContext(eye,center,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
         if (obstacle.getType()!=HitResult.Type.MISS)
             center=eye.add(dir.scale(Math.max(.55,eye.distanceTo(obstacle.getLocation())-margin)));
         Vec3 desired=center.add(0,-e.getBbHeight()*.5,0);
-        Vec3 goal=d.liftOrigins[0].lerp(desired,ease(.53f,.66f,q));
+        Vec3 goal=d.liftOrigins[0].lerp(desired,ease(.48f,.635f,q));
         Vec3 step=follow(e.position(),goal,d.holdStep).subtract(e.position());
-        d.holdStep=step;
-        if (e instanceof ServerPlayer) {
-            e.setDeltaMovement(step);
-        } else {
-            e.move(net.minecraft.world.entity.MoverType.SELF,step);
-            e.setDeltaMovement(Vec3.ZERO);
-        }
-        e.fallDistance=0;
-        e.hurtMarked=true;
+        d.holdStep=moveHeld(e,step);
     }
 
     static boolean tick(ServerPlayer p, SymbioteData d) {
+        if(!p.isAlive()||p.isSpectator()||!d.isSymbioteActive()){
+            d.inFlight.clear();
+            if(d.getCurrentAction()!=SymbioteAction.NONE && d.getCurrentAction()!=SymbioteAction.SURGE){
+                d.setCurrentAction(SymbioteAction.NONE,0);
+                return true;
+            }
+            return false;
+        }
+        if(!d.inFlight.isEmpty())GripCombat.flights(p,d);
         var a=d.getCurrentAction();
         int elapsed=a.durationTicks-d.getActionTicksRemaining()+1;
-        if(punching(a) && elapsed==Math.round(.49f*a.durationTicks))impact(p,a);
+        if(punching(a) && elapsed==Math.round(.49f*a.durationTicks))impact(p,a,d);
+        if(a==SymbioteAction.STRIKE || a==SymbioteAction.TEMPEST)AreaCombat.tick(p,d,elapsed);
         boolean multi=a==SymbioteAction.YANK;
         if(!multi && a!=SymbioteAction.GRAB)return false;
         boolean changed=false;
@@ -132,28 +175,24 @@ final class CombatController {
             if(!multi && !held && q>=.72f)continue;
             if(!(p.level().getEntity(id) instanceof LivingEntity e) || !valid(p,e)
                 || !p.isAlive() || p.isSpectator() || (held && e instanceof ServerPlayer && e.isShiftKeyDown())
-                || (!held && !aimed(p,e,multi) && (multi || !aimed(p,e,true))) || p.distanceToSqr(e)>30.25){
+                || (!held && !aimed(p,e,multi) && (multi || !aimed(p,e,true))) || p.distanceToSqr(e)>(multi?81:49)){
                 ids.set(i,-1); d.contacts&=~bit; changed=true; continue;
             }
             if(q<(multi?.268f:.42f))continue;
+            if(multi && d.dropping && !held)continue;
             if(q>=(multi?.789f:.747f)){
                 if(held){
-                    if(multi) {
-                        double dy=Math.min(0,d.liftOrigins[i].y-e.getY());
-                        e.move(net.minecraft.world.entity.MoverType.SELF,new Vec3(0,Math.max(-1.6,dy),0));
-                        p.serverLevel().sendParticles(ParticleTypes.SQUID_INK,e.getX(),e.getY()+.12,e.getZ(),9,.31,.12,.31,.06);
-                    }
-                    e.hurt(p.damageSources().playerAttack(p),multi?16:10);
-                    e.setDeltaMovement(0,multi?-.24:-1.1,0);
-                    e.hurtMarked=true;
-                    d.contacts&=~bit;changed=true;
+                    if(multi && d.dropping)GripCombat.launch(p,d,e,true,16);
+                    d.contacts&=~bit;
+                    changed=true;
                 }
                 continue;
             }
-            if(!held && !touches(p,e,i,q,multi?ids.size():0)){
+            if(!held && !touches(p,e,i,q,multi?ids.size():0,d.followUp)){
                 ids.set(i,-1); d.contacts&=~bit;changed=true;continue;
             }
             if(!held){
+                d.inFlight.removeIf(f->f.target().equals(e.getUUID()));
                 d.contacts|=bit;d.liftOrigins[i]=e.position();changed=true;
                 if(!multi)d.setGrabbedEntityId(id);
             }
@@ -161,34 +200,40 @@ final class CombatController {
                 carry(p,d,e,q);
                 continue;
             }
-            Vec3 origin=d.liftOrigins[i];
-            float lift=yankLift(q);
-            Vec3 inward=p.position().subtract(origin).multiply(1,0,1).scale(.137*lift);
-            double height=2.36+.28*Math.cos(i*2)+.54*(i%2);
-            Vec3 pos=origin.add(inward).add(0,height*lift,0);
-            Vec3 delta=pos.subtract(e.position());
-            if(delta.lengthSqr()>3.61 || !clear(p,aim(p,1),contact(e,aim(p,1),1))){
+            if(!clear(p,aim(p,1),contact(e,aim(p,1),1))){
                 ids.set(i,-1);d.contacts&=~bit;changed=true;continue;
             }
-            e.move(net.minecraft.world.entity.MoverType.SELF,delta);
-            e.setDeltaMovement(Vec3.ZERO);e.hurtMarked=true;e.fallDistance=0;
+            steerGroup(p,d,e,i,q);
         }
-        if(d.contacts==0)d.setGrabbedEntityId(-1);
+        GripCombat.tick(p,d);
+        if(d.contacts==0){
+            d.setGrabbedEntityId(-1);
+            if(!d.dropping && elapsed>=(multi?15:17) && d.getActionTicksRemaining()>7){
+                d.freeGroup();
+                changed=true;
+            }
+        }
         return changed;
     }
 
-    private static void impact(ServerPlayer p, SymbioteAction action){
+    private static void impact(ServerPlayer p, SymbioteAction action, SymbioteData d){
         boolean heavy=action==SymbioteAction.PUNCH_HEAVY,finish=action==SymbioteAction.COMBO_3;
-        Vec3 start=aim(p,1),dir=p.getLookAngle(),end=start.add(dir.scale(punchDistance(action)));
-        double radius=heavy?.53:.27;
+        Vec3 start=aim(p,1),dir=p.getLookAngle();
+        if(heavy && p.level().getEntity(d.aimId) instanceof LivingEntity focus && valid(p,focus))
+            dir=assisted(dir,focus.position().add(0,focus.getBbHeight()*.57,0).subtract(start));
+        Vec3 end=start.add(dir.scale(heavy?chargedReach(d.powerTicks):punchDistance(action)));
+        double radius=heavy?.53:.34;
         var box=new AABB(start,end).inflate(radius);
         for(var e:p.serverLevel().getEntitiesOfClass(LivingEntity.class,box,e->valid(p,e))){
             var hit=e.getBoundingBox().inflate(radius).clip(start,end);
             if(hit.isEmpty()&&!e.getBoundingBox().inflate(radius).contains(start))continue;
             if(!clear(p,start,hit.orElse(start)))continue;
             if(e.hurt(p.damageSources().playerAttack(p),heavy?16:finish?11:action==SymbioteAction.COMBO_2?7.5f:6)){
-                double speed=heavy?2:finish?1.35:.45;
-                e.push(dir.x*speed,finish?.72:heavy?.48:.18,dir.z*speed);e.hurtMarked=true;
+                if(!(heavy||finish)||!queueCatch(p,d,e)){
+                    double speed=heavy?1.17+.036*d.powerTicks:finish?1.45:.37;
+                    e.push(dir.x*speed,finish?.82:heavy?.68+.011*d.powerTicks:.18,dir.z*speed);
+                    e.hurtMarked=true;
+                }
                 p.serverLevel().sendParticles(ParticleTypes.SQUID_INK,e.getX(),e.getY()+1,e.getZ(),12,.25,.3,.25,.08);
             }
         }

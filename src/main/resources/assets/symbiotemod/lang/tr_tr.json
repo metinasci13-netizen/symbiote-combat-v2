@@ -10,5 +10,10 @@
   "symbiotemod.message.surge_on": "Symbiote Surge Aktif!",
   "symbiotemod.message.surge_off": "Normal Forma Dönüldü",
   "symbiotemod.message.need_surge": "Önce [G] tuşuna basarak Symbiote Surge'ü aç!",
-  "symbiotemod.message.loaded": "Symbiote Mod v1.1.0 aktif — Dönüşüm: [G], Yetenekler: [R / C / V / B / Z / X]"
+  "symbiotemod.message.loaded": "Simbiyot • G ile dönüş, V ile yakala, Z ile grubu tut",
+  "symbiotemod.message.grip": "Sol tık · Vur    %s · Fırlat    %s · Yere vur    %s · Bırak",
+  "symbiotemod.message.multi": "Sol tık · Vur    %s · Fırlat    %s · Yere vur    %s · Bırak    %s · Hedef",
+  "symbiotemod.message.power": "Yumruk  %s%%   •   %s blok",
+  "symbiotemod.message.throw_power": "Fırlatma  %s%%",
+  "symbiotemod.message.focus": "Hedef %s   •   %s"
 }

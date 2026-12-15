@@ -8,17 +8,45 @@ import net.minecraft.world.phys.Vec3;
 
 public final class CombatMotion {
     private CombatMotion() {}
+    public static final double GROUP_RANGE=7.0;
+    public static final int GROUP_HOLD=17;
+    public static int recovery(SymbioteAction a){
+        return switch(a){
+            case COMBO_1, COMBO_2, COMBO_3, PUNCH_HEAVY -> (int)(a.durationTicks*.36);
+            case STRIKE, TEMPEST -> (int)(a.durationTicks*.33);
+            case SLAM -> 7;
+            default -> 5;
+        };
+    }
+    public static boolean canQueue(SymbioteAction a,int remaining){
+        if(a==SymbioteAction.GRAB || a==SymbioteAction.YANK)
+            return remaining<=9;
+        return remaining<=recovery(a)+8;
+    }
+    public static double chargedReach(int ticks) {
+        return 2.85 + 3.15*Mth.clamp(ticks,0,20)/20.0;
+    }
+    public static Vec3 assisted(Vec3 view,Vec3 offset) {
+        Vec3 toward=offset.normalize();
+        // A ten degree cone, at most three degrees of correction. Never rotate the camera.
+        return view.dot(toward)<.98480775 ? view : view.lerp(toward,.29).normalize();
+    }
+    public static boolean inFan(Vec3 look,Vec3 delta) {
+        return delta.lengthSqr()<=GROUP_RANGE*GROUP_RANGE &&
+            delta.multiply(1,0,1).normalize().dot(look.multiply(1,0,1).normalize())>=.08715;
+    }
     public static final double RANGE = 4.5;
     public static final int HOLD_TICKS = 13;
     public static boolean holding(SymbioteAction action, int ticks, int contacts) {
-        return action == SymbioteAction.GRAB && ticks == HOLD_TICKS && (contacts & 1) != 0;
+        return action == SymbioteAction.YANK ? ticks==GROUP_HOLD && contacts!=0
+            : action == SymbioteAction.GRAB && ticks == HOLD_TICKS && (contacts & 1) != 0;
     }
     public static double gripDistance(double current, boolean closer) {
-        return Mth.clamp(current + (closer ? -.25 : .25), 1.05, 3.85);
+        return Mth.clamp(current + (closer ? -.35 : .35), .95, 5.5);
     }
     public static Vec3 follow(Vec3 current, Vec3 target, Vec3 previousStep) {
-        Vec3 step = previousStep.scale(.32).add(target.subtract(current).scale(.36));
-        return current.add(step.lengthSqr() > .49 ? step.normalize().scale(.7) : step);
+        Vec3 step = previousStep.scale(.41).add(target.subtract(current).scale(.39));
+        return current.add(step.lengthSqr() > 1.21 ? step.normalize().scale(1.1) : step);
     }
     public static float ease(float start, float end, float t) {
         float u = Mth.clamp((t-start)/(end-start), 0f, 1f);

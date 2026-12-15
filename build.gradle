@@ -34,6 +34,11 @@ minecraft {
             property 'forge.enabledGameTestNamespaces', mod_id
         }
 
+        gameTestServer {
+            workingDirectory project.file('build/combat-test-world')
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+
         server {
             property 'forge.enabledGameTestNamespaces', mod_id
             args '--nogui'
@@ -55,6 +60,12 @@ repositories {
             includeGroup("com.eliotlash.mclib")
         }
     }
+}
+
+// Test classes and structures are excluded from normal builds.
+if (gradle.startParameter.taskNames.any { it.endsWith("runGameTestServer") }) {
+    sourceSets.main.java.srcDir 'src/gametest/java'
+    sourceSets.main.resources.srcDir 'src/gametest/resources'
 }
 
 dependencies {
@@ -85,6 +96,7 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar', Jar).configure {
+    exclude 'com/symbiote/mod/server/CombatTests*.class', 'data/symbiotemod/structures/arena.nbt'
     manifest {
         attributes([
             'Specification-Title': mod_id,

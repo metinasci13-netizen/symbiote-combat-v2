@@ -17,7 +17,7 @@ public class ClientSymbioteState {
         public SymbioteAction action = SymbioteAction.NONE;
         public int actionTicksRemaining = 0;
         public int comboStep = 0;
-        public int grabbedEntityId = -1, contacts;
+        public int grabbedEntityId = -1, contacts, powerTicks, aimId=-1;
         public int[] targets = new int[0];
         public final SymbioteAnimatable animatable = new SymbioteAnimatable();
     }
@@ -39,6 +39,7 @@ public class ClientSymbioteState {
             state.actionTicksRemaining = pkt.actionTicks;
             state.comboStep = pkt.comboStep;
             state.grabbedEntityId = pkt.grabbedEntityId;
+            state.powerTicks=pkt.powerTicks; state.aimId=pkt.aimId;
             state.targets=pkt.targets; state.contacts=pkt.contacts;
             state.animatable.syncFromState(player, state);
         }
