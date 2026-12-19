@@ -309,6 +309,17 @@ public class SymbioteTentacleRenderer {
         }
 
         // Render 1st-person Symbiote 3D arms when hand(s) are empty & update exact arm anchors
+        GripPose g=GripPose.sample(state,partialTick);
+        showDualOffArm |= action==SymbioteAction.GRAB && (g.drive()+g.wind()+g.recover()>.001f);
+        lTx+=mainSign*(.18f*g.drive()-.09f*g.wind());
+        lTy+=g.upper()?.16f*g.drive()-.12f*g.wind():.055f*g.drive();
+        lTz+=.22f*g.wind()-.29f*g.drive();
+        lPitch+=22*g.drive()-18*g.wind();
+        lRoll+=mainSign*(15*g.turn()-9*g.recover());
+        rTy-=g.snap()*(g.slam()?.23f:.08f);
+        rTz-=g.snap()*.17f;
+        rYaw+=mainSign*13*g.turn();
+
         if (renderMainArm) {
             renderFirstPersonArm(
                 poseStack, bufferSource, packedLight,

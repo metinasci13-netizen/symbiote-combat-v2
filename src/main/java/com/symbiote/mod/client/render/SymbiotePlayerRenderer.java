@@ -18,7 +18,13 @@ public class SymbiotePlayerRenderer extends GeoObjectRenderer<SymbioteAnimatable
     private final Map<String, Matrix4f> exactBoneMatrices = new HashMap<>();
 
     public SymbiotePlayerRenderer() {
-        super(new SymbiotePlayerModel());
+        this(new SymbiotePlayerModel());
+    }
+
+    private final SymbiotePlayerModel playerModel;
+    private SymbiotePlayerRenderer(SymbiotePlayerModel model){
+        super(model);
+        playerModel=model;
     }
 
     public void renderSymbiotePlayer(
@@ -30,7 +36,11 @@ public class SymbiotePlayerRenderer extends GeoObjectRenderer<SymbioteAnimatable
     ) {
         this.animatable = animatable;
         this.exactBoneMatrices.clear();
-        defaultRender(poseStack, animatable, bufferSource, null, null, 0, partialTick, packedLight);
+        try {
+            defaultRender(poseStack, animatable, bufferSource, null, null, 0, partialTick, packedLight);
+        } finally {
+            playerModel.restoreGripPose();
+        }
     }
 
     @Override

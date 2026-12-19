@@ -51,12 +51,14 @@ public class SymbioteAnimatable implements GeoAnimatable {
     }
 
     Player owner;
+    GripPose gripPose;
     public void updateFrameData(Player player, ClientSymbioteState.PlayerVisualState state, float partialTick) {
         gripPaused = com.symbiote.mod.CombatMotion.holding(state.action,state.actionTicksRemaining,state.contacts);
         this.symbioteActive = state.symbioteActive;
         this.action = state.action;
         this.actionTicksRemaining = state.actionTicksRemaining;
         owner=player;
+        gripPose=GripPose.sample(state,partialTick);
         this.moving = player.walkAnimation.speed(partialTick) > 0.05F;
         this.animAgeTicks = player.tickCount + partialTick;
 

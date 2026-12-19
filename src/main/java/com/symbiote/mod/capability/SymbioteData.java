@@ -19,6 +19,12 @@ public class SymbioteData {
     public int areaHits, bufferedPower;
     public int catchTarget=-1;
     public boolean followUp;
+    public int motion, motionStart, motionTarget=-1;
+    public void animate(int mode,int tick,int id){
+        motion=mode;
+        motionStart=tick;
+        motionTarget=id;
+    }
     public final int[] areaVictims = new int[32];
     public final java.util.List<Flight> inFlight = new ArrayList<>();
     public record Flight(java.util.UUID target, int expiry, boolean slam, float damage,
@@ -43,7 +49,7 @@ public class SymbioteData {
         grip.clear();
         contacts=0;
         actionTicksRemaining=7;
-        java.util.Collections.fill(yankEntityIds,-1);
+        // Retain the endpoint IDs for the seven recovery ticks. Contacts are already clear.
     }
     public final net.minecraft.world.phys.Vec3[] liftOrigins = new net.minecraft.world.phys.Vec3[com.symbiote.mod.CombatMotion.MAX_TARGETS];
     public double holdDistance = 1.85;
@@ -146,6 +152,7 @@ public class SymbioteData {
     }
 
     public void clearYankEntityIds() {
+        animate(0,0,-1);
         grip.clear();
         contacts=0;
         this.yankEntityIds.clear();

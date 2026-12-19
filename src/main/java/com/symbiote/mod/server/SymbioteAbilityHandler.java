@@ -183,6 +183,7 @@ public class SymbioteAbilityHandler {
             boolean stateChanged = CombatController.tick(player, data);
             if(data.catchTarget>=0){
                 CombatController.startCatch(data);
+                data.animate(com.symbiote.mod.CombatMotion.AIR_CATCH,player.tickCount,data.getYankEntityIds().get(0));
                 syncToTracking(player);
                 return;
             }
@@ -249,7 +250,7 @@ public class SymbioteAbilityHandler {
                 data.getActionTicksRemaining(),
                 data.getComboStep(),
                 data.getGrabbedEntityId(), data.getYankEntityIds().stream().mapToInt(Integer::intValue).toArray(), data.contacts
-            ).punch(data.powerTicks,data.aimId);
+            ).punch(data.powerTicks,data.aimId).motion(data.motion,player.tickCount-data.motionStart,data.motionTarget);
             ModNetworking.sendToTrackingAndSelf(pkt, player);
         });
     }
@@ -263,7 +264,7 @@ public class SymbioteAbilityHandler {
                 data.getActionTicksRemaining(),
                 data.getComboStep(),
                 data.getGrabbedEntityId(), data.getYankEntityIds().stream().mapToInt(Integer::intValue).toArray(), data.contacts
-            ).punch(data.powerTicks,data.aimId);
+            ).punch(data.powerTicks,data.aimId).motion(data.motion,target.tickCount-data.motionStart,data.motionTarget);
             ModNetworking.sendToPlayer(pkt, receiver);
         });
     }

@@ -37,6 +37,9 @@ public final class CombatMotion {
     }
     public static final double RANGE = 4.5;
     public static final int HOLD_TICKS = 13;
+    public static final int HIT_TICK=3, HIT_LENGTH=11;
+    public static final int THROW=4, DROP=5, RELEASE=6, AIR_CATCH=7;
+
     public static boolean holding(SymbioteAction action, int ticks, int contacts) {
         return action == SymbioteAction.YANK ? ticks==GROUP_HOLD && contacts!=0
             : action == SymbioteAction.GRAB && ticks == HOLD_TICKS && (contacts & 1) != 0;

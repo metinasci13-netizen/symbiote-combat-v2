@@ -56,17 +56,20 @@ final class GripCombat {
         p.serverLevel().sendParticles(p,ParticleTypes.CRIT,false,e.getX(),e.getY()+e.getBbHeight()+.16,e.getZ(),5,.14,.03,.14,.01);
     }
 
-    private static void queueHit(ServerPlayer p,SymbioteData d){
+    private static boolean queueHit(ServerPlayer p,SymbioteData d){
         var g=d.grip;
         if(g.due>=0 || p.tickCount<g.ready){
             g.queued=true;
-            return;
+            return false;
         }
         g.target=choose(p,d);
-        if(g.target<0)return;
+        if(g.target<0)return false;
+        int stage=p.tickCount+HIT_TICK>g.expires?1:g.combo%3+1;
+        d.animate(stage,p.tickCount,d.getYankEntityIds().get(g.target));
         g.queued=false;
-        g.due=p.tickCount+3;
-        g.ready=p.tickCount+11;
+        g.due=p.tickCount+HIT_TICK;
+        g.ready=p.tickCount+HIT_LENGTH;
+        return true;
     }
 
     static boolean control(ServerPlayer p,SymbioteData d,SymbioteAction input){
@@ -77,7 +80,7 @@ final class GripCombat {
                 d.holdDistance=gripDistance(d.holdDistance,input==SymbioteAction.PULL_CLOSER);
                 return false;
             }
-            case COMBO_1 -> {queueHit(p,d);return false;}
+            case COMBO_1 -> {return queueHit(p,d);}
             case STRIKE -> {if(multi)cycle(p,d);return false;}
             case YANK -> {if(!multi)return false;d.dropGroup();}
             case SLAM -> {
@@ -100,6 +103,7 @@ final class GripCombat {
             }
             default -> {return false;}
         }
+        d.animate(input==SymbioteAction.PUNCH_HEAVY?THROW:input==SymbioteAction.GRAB?RELEASE:DROP,p.tickCount,-1);
         d.chargeStart=-1;
         return true;
     }
@@ -115,11 +119,13 @@ final class GripCombat {
             g.due=-1;
             LivingEntity e=held(p,d,g.target);
             if(e==null)return;
-            int stage=p.tickCount>g.expires?1:g.combo%3+1;
+            int stage=d.motion;
             if(!e.hurt(p.damageSources().playerAttack(p),stage==3?7:stage==2?5:4))return;
             g.combo=stage;
             g.expires=p.tickCount+30;
-            Vec3 recoil=p.getLookAngle().scale(stage==3?.75:.44).add(0,stage==3?.43:.12,0);
+            Vec3 look=p.getLookAngle();
+            Vec3 recoil=look.scale(stage==3?.75:.44).add(0,stage==3?.56:.12,0)
+                .add(look.cross(new Vec3(0,1,0)).scale(stage==2?.22:-.22));
             if(d.getCurrentAction()==SymbioteAction.GRAB)d.holdStep=recoil;
             else d.velocities[g.target]=recoil;
             impactFX(p,e,stage==3);
@@ -188,6 +194,14 @@ final class GripCombat {
             if(landed||blocked||collided){
                 if(valid(p,e) && e.hurt(p.damageSources().playerAttack(p),f.damage())){
                     impactFX(p,e,true);
+                    if(f.slam() && landed){
+                        // A low radial burst is only emitted at real ground contact.
+                        for(int j=0;j<16;j++){
+                            double a=j*Math.PI/8;
+                            p.serverLevel().sendParticles(ParticleTypes.SQUID_INK,e.getX(),e.getY()+.08,e.getZ(),
+                                0,Math.cos(a),.24,Math.sin(a),.31);
+                        }
+                    }
                     p.serverLevel().sendParticles(ParticleTypes.SQUID_INK,e.getX(),e.getY()+.12,e.getZ(),10,.33,.13,.33,.06);
                 }
                 d.inFlight.remove(i);

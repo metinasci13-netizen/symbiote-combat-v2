@@ -172,7 +172,7 @@ final class CombatController {
             if(id<0)continue;
             float q=phase((float)elapsed/a.durationTicks,i,multi);
             boolean held=(d.contacts&bit)!=0;
-            if(!multi && !held && q>=.72f)continue;
+            if(!held && q>=(multi?.789f:.72f))continue;
             if(!(p.level().getEntity(id) instanceof LivingEntity e) || !valid(p,e)
                 || !p.isAlive() || p.isSpectator() || (held && e instanceof ServerPlayer && e.isShiftKeyDown())
                 || (!held && !aimed(p,e,multi) && (multi || !aimed(p,e,true))) || p.distanceToSqr(e)>(multi?81:49)){
@@ -205,10 +205,12 @@ final class CombatController {
             }
             steerGroup(p,d,e,i,q);
         }
+        int previous=d.motionStart;
         GripCombat.tick(p,d);
+        changed |= previous!=d.motionStart;
         if(d.contacts==0){
             d.setGrabbedEntityId(-1);
-            if(!d.dropping && elapsed>=(multi?15:17) && d.getActionTicksRemaining()>7){
+            if(!d.dropping && d.motion!=THROW && d.motion!=RELEASE && d.motion!=DROP && elapsed>=(multi?15:17) && d.getActionTicksRemaining()>7){
                 d.freeGroup();
                 changed=true;
             }

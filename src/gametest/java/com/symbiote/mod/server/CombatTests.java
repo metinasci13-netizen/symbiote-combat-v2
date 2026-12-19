@@ -68,7 +68,9 @@ public final class CombatTests {
         tick(p,d,14);
         h.assertTrue(d.contacts==255,"expected eight grips, got mask "+d.contacts);
         h.assertTrue(d.getActionTicksRemaining()==17,"hold lost");
-        GripCombat.control(p,d,SymbioteAction.COMBO_1);
+        h.assertTrue(GripCombat.control(p,d,SymbioteAction.COMBO_1),"swing start must sync");
+        h.assertTrue(d.motion==1 && d.motionTarget==d.getYankEntityIds().get(d.grip.target)
+            && d.grip.due-d.motionStart==3,"wrong swing timing or target");
         tick(p,d,4);
         h.assertTrue(d.grip.combo==1&&d.contacts==255,"multi hit released a hold");
         GripCombat.control(p,d,SymbioteAction.GRAB);
@@ -209,7 +211,9 @@ public final class CombatTests {
                 if(age==30){
                     h.assertTrue(d.grip.combo==3 && d.contacts==3,"buffer or hold lost "+d.grip.combo+" mask "+d.contacts);
                     h.assertTrue(target.getHealth()<before && standby.getHealth()==before,"wrong target");
+                    h.assertTrue(d.motion==3 && d.motionTarget==id,"queued finisher missed selection");
                     GripCombat.control(p,d,SymbioteAction.YANK);
+                    h.assertTrue(d.motion==com.symbiote.mod.CombatMotion.DROP,"missing drop motion");
                 }
                 if(age==47){
                     h.assertTrue(standby.getHealth()<before&&d.contacts==0,"slam failed");
@@ -266,6 +270,9 @@ public final class CombatTests {
         h.assertTrue(target.getHealth()<before&&d.contacts==1,"punch missed or grip lost");
         GripCombat.control(p,d,SymbioteAction.PUNCH_HEAVY);
         h.assertTrue(d.contacts==0&&target.getDeltaMovement().z>1,"no forward throw");
+        tick(p,d,2);
+        h.assertTrue(d.motion==com.symbiote.mod.CombatMotion.THROW && d.getActionTicksRemaining()==8
+            && d.contacts==0,"throw recovery cancelled or reattached");
         h.succeed();
     }
 

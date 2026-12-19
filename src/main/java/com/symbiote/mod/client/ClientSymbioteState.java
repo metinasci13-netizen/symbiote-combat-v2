@@ -18,6 +18,7 @@ public class ClientSymbioteState {
         public int actionTicksRemaining = 0;
         public int comboStep = 0;
         public int grabbedEntityId = -1, contacts, powerTicks, aimId=-1;
+        public int motion, age, motionTarget=-1;
         public int[] targets = new int[0];
         public final SymbioteAnimatable animatable = new SymbioteAnimatable();
     }
@@ -40,6 +41,9 @@ public class ClientSymbioteState {
             state.comboStep = pkt.comboStep;
             state.grabbedEntityId = pkt.grabbedEntityId;
             state.powerTicks=pkt.powerTicks; state.aimId=pkt.aimId;
+            state.motion=pkt.motion;
+            state.age=pkt.age;
+            state.motionTarget=pkt.motionTarget;
             state.targets=pkt.targets; state.contacts=pkt.contacts;
             state.animatable.syncFromState(player, state);
         }
@@ -47,6 +51,7 @@ public class ClientSymbioteState {
 
     public static void tickAll() {
         for (PlayerVisualState s : STATES.values()) {
+            if(s.age<255)s.age++;
             if (com.symbiote.mod.CombatMotion.holding(s.action,s.actionTicksRemaining,s.contacts)) continue;
             if (s.action == SymbioteAction.SLAM && s.actionTicksRemaining == 15) continue;
             if (s.actionTicksRemaining > 0) {
@@ -55,6 +60,7 @@ public class ClientSymbioteState {
                     s.action = SymbioteAction.NONE;
                     s.grabbedEntityId = -1;
                     s.contacts = 0;
+                    s.motion=0;
                 }
             }
         }

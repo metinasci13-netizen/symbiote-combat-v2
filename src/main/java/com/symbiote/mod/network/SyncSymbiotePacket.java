@@ -17,6 +17,15 @@ public class SyncSymbiotePacket {
     public final int comboStep;
     public final int grabbedEntityId, contacts;
     public final int[] targets;
+    public int motion, age, motionTarget=-1;
+
+    public SyncSymbiotePacket motion(int mode,int ticks,int entity){
+        motion=mode;
+        age=Math.max(0,Math.min(255,ticks));
+        motionTarget=entity;
+        return this;
+    }
+
     public int powerTicks, aimId=-1;
     public SyncSymbiotePacket punch(int ticks,int id) {
         powerTicks=ticks;
@@ -50,6 +59,7 @@ public class SyncSymbiotePacket {
         this.grabbedEntityId = buf.readVarInt();
         targets=buf.readVarIntArray(com.symbiote.mod.CombatMotion.MAX_TARGETS); contacts=buf.readUnsignedByte();
         powerTicks=buf.readUnsignedByte(); aimId=buf.readVarInt();
+        motion=buf.readUnsignedByte(); age=buf.readUnsignedByte(); motionTarget=buf.readVarInt();
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -61,6 +71,7 @@ public class SyncSymbiotePacket {
         buf.writeVarInt(grabbedEntityId);
         buf.writeVarIntArray(targets); buf.writeByte(contacts);
         buf.writeByte(powerTicks); buf.writeVarInt(aimId);
+        buf.writeByte(motion); buf.writeByte(age); buf.writeVarInt(motionTarget);
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctxSupplier) {
